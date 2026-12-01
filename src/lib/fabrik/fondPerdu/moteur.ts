@@ -134,6 +134,14 @@ function sansAiguilles(paths, r, rencontres) {
 // simplification Douglas-Peucker d'une ligne OUVERTE (extrémités conservées)
 function dpOuvert(seg, tol) {
   if (seg.length < 3) return seg;
+  // ligne rebouclée (début = fin, ex. le bord entier d'une pièce d'une seule couleur) : la corde de départ est nulle, tout
+  // serait jugé « sur la corde » et la ligne s'effondrerait en un point. On la coupe au sommet le plus éloigné du départ.
+  const fin = seg[seg.length - 1];
+  if (seg.length > 3 && seg[0].X === fin.X && seg[0].Y === fin.Y) {
+    let im = 1, dm = -1;
+    for (let i = 1; i < seg.length - 1; i++) { const d = (seg[i].X - fin.X) ** 2 + (seg[i].Y - fin.Y) ** 2; if (d > dm) { dm = d; im = i; } }
+    return dpOuvert(seg.slice(0, im + 1), tol).concat(dpOuvert(seg.slice(im), tol).slice(1));
+  }
   const garde = new Uint8Array(seg.length); garde[0] = garde[seg.length - 1] = 1;
   const pile = [[0, seg.length - 1]];
   while (pile.length) {
@@ -211,8 +219,15 @@ for (const z of zones) {
 const parent = pieces.map((_, i) => i);
 const racine = i => (parent[i] === i ? i : (parent[i] = racine(parent[i])));
 const marge = (2 * P.debord + 1) * E;
-for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++)
-  if (croise(pieces[i].b, pieces[j].b, marge)) parent[racine(i)] = racine(j);
+// Les boîtes ne suffisent pas : un cadre qui fait le tour de la plaque a une boîte qui contient TOUT, et toutes les pièces
+// finiraient dans un seul groupe géant (calcul 10 fois plus long). Quand les boîtes se touchent, on vérifie donc sur les
+// vraies formes, gonflées chacune d'une demi-marge.
+const gonflees = new Array(pieces.length);
+const gonflee = i => (gonflees[i] = gonflees[i] || decale(pieces[i].g, marge / 2 / E));
+for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
+  if (racine(i) === racine(j) || !croise(pieces[i].b, pieces[j].b, marge)) continue;
+  if (inter(gonflee(i), gonflee(j)).length) parent[racine(i)] = racine(j);
+}
 const groupes = {};
 pieces.forEach((p, i) => (groupes[racine(i)] = groupes[racine(i)] || []).push(p));
 
@@ -334,7 +349,7 @@ for (const gid of Object.keys(groupes)) {
       }
     }
     const coupesAngle = [];                                            // sommets d'angle : { J, tx, ty, avant, apres }
-    const troncons = {}, vrais = {}; for (const c of couleurs) { troncons[c] = []; vrais[c] = []; }           // polylignes ouvertes (un anneau entier = polyligne rebouclée)
+    const troncons = {}, vrais = {}, boucles = {}; for (const c of couleurs) { troncons[c] = []; vrais[c] = []; boucles[c] = []; }   // polylignes ouvertes ; boucles = anneaux entiers d'une seule couleur
     for (const anneauBrut of decale(K, -P.lecture)) {
       const anneau = dp(anneauBrut, P.lissageLecture * E);                 // gomme les micro-zigzags d'un trait de coupe repris à la main
       const pts = [];
@@ -453,7 +468,9 @@ for (const gid of Object.keys(groupes)) {
       // petit segment droit de même direction (la tangente au trait, mesurée sur ± h) : leurs extrémités « coupées droit »
       // tombent alors sur LA MÊME ligne → frontière parfaitement droite, perpendiculaire au trait (ou bissectrice d'un angle).
       const trans = []; for (let i = 0; i < N; i++) if (lab[i] !== lab[(i + N - 1) % N]) trans.push(i);
-      if (trans.length < 2) { troncons[lab[0]].push(pts.concat([pts[0]])); vrais[lab[0]].push(pts.concat([pts[0]])); continue; }
+      // anneau d'une seule couleur : gardé FERMÉ. Extrudé comme une polyligne ouverte rebouclée, ses deux bouts coupés droit
+      // laisseraient une encoche à l'endroit où il se referme (si ce point tombe dans un angle, le débord d'origine y réapparaît)
+      if (trans.length < 2) { boucles[lab[0]].push(pts); vrais[lab[0]].push(pts.concat([pts[0]])); continue; }
       const T = trans.length;
       const pasDe = k => (trans[(k + 1) % T] - trans[k] + N) % N;                 // nombre de segments du tronçon k
       const lens = trans.map((v, k) => { let L = 0; for (let q = 0; q < pasDe(k); q++) L += lon[(v + q) % N]; return L; });
@@ -493,7 +510,7 @@ for (const gid of Object.keys(groupes)) {
     const Dp = P.debord + P.lecture + 0.1;
     const reclame = {}; let tout = [];
     const allege = l => (l.length > 6 ? [l[0]].concat(dpOuvert(l.slice(1, -1), 3), [l[l.length - 1]]) : l);
-    for (const c of couleurs) reclame[c] = inter(union(decale(troncons[c].map(allege), Dp, CL.EndType.etOpenButt)), B);
+    for (const c of couleurs) reclame[c] = inter(union(decale(troncons[c].map(allege), Dp, CL.EndType.etOpenButt), decale(boucles[c].map(b => dp(b, 3)), Dp, CL.EndType.etClosedLine)), B);
     // Sommets d'angle : la frontière est la bissectrice, EXACTEMENT, sur toute la largeur du débord. Autour du sommet (demi-disque
     // de rayon débord + 1 mm), chaque couleur renonce au côté de l'autre. Sans cela, l'intérieur de l'angle serait partagé par
     // comparaison de distances, trop grossière quand l'angle est très fermé : la pointe fine serait rabotée.
@@ -545,7 +562,7 @@ for (const gid of Object.keys(groupes)) {
       // ]lo, hi] s'il est à moins de hi de c et à plus de lo de toutes les autres. Si, sur un intervalle, aucun point n'est
       // réclamé par deux couleurs à la fois, inutile de le découper plus finement : le partage y est déjà exact. On ne descend
       // donc au pas le plus fin (P.pas) que là où la frontière passe vraiment — quelques décalages au lieu d'une centaine.
-      const memo = {}; for (const c of presents) { memo[c] = new Map(); memo[c].set(0, []); loc[c] = loc[c].map(l => dpOuvert(l, 4)); }
+      const memo = {}; for (const c of presents) { memo[c] = new Map(); memo[c].set(0, []); loc[c] = loc[c].map(l => dpOuvert(l, 10)); }   // 0,01 mm : 5 fois plus fin que P.pas
       const tampon = (c, k) => {
         let t = memo[c].get(k);
         if (!t) { t = inter(decale(loc[c], k * P.pas, CL.EndType.etOpenRound), comp); memo[c].set(k, t); }
