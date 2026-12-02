@@ -101,7 +101,7 @@
 
         createContourWithEncoches(doc, offsetX, largeurFinalePoints, hauteurFinalePoints, epaisseurPoints, miroir, entraxePotences);
         createRainures(doc, offsetX, largeurPoints, hauteurPoints, largeurFinalePoints, hauteurFinalePoints, epaisseurPoints, miroir, entraxePotences);
-        createDrillingHoles(doc, offsetX, largeurFinalePoints, hauteurFinalePoints, epaisseurPoints, miroir);
+        createDrillingHoles(doc, offsetX, largeurFinalePoints, hauteurFinalePoints, epaisseurPoints, miroir, entraxePotences);
     }
     
     function createContourWithEncoches(doc, offsetX, largeurFinalePoints, hauteurFinalePoints, epaisseurPoints, miroir, entraxePotences) {
@@ -386,7 +386,7 @@
         rainureDroiteDec.strokeWidth = 1;
     }
     
-    function createDrillingHoles(doc, offsetX, largeurFinalePoints, hauteurFinalePoints, epaisseurPoints, miroir) {
+    function createDrillingHoles(doc, offsetX, largeurFinalePoints, hauteurFinalePoints, epaisseurPoints, miroir, entraxePotences) {
         var percageLayer = doc.layers.getByName("Perçage");
         
         var couleurVerte = new CMYKColor();
@@ -433,11 +433,34 @@
         }
         
         var rabatXDroite = offsetX + (largeurFinalePoints/2) - distanceBord;
+        // Côté potences : pas de trou dans une encoche (il n'y a pas de matière), ni à moins de 2 mm de son bord
+        var encoches = positionsEncoches(hauteurFinalePoints, decoupeStandard, entraxePotences);
+        var garde = rayonTrou + mmToPoints(2);
         for (var i = 0; i < holePositionsY.length; i++) {
+            if (dansEncoche(holePositionsY[i], encoches, garde)) continue;
             createDrillingHole(percageLayer, applyMirrorX(rabatXDroite), holePositionsY[i], rayonTrou, couleurVerte);
         }
     }
     
+    // Hauteurs [haut, bas] occupées par les encoches des potences sur le bord (même calcul que le contour)
+    function positionsEncoches(hauteurFinalePoints, decoupeStandard, entraxePotences) {
+        var hauteurEncoche = mmToPoints(34);
+        if (entraxePotences !== null && entraxePotences >= 0) {
+            var demi = mmToPoints(entraxePotences) / 2;
+            if (2 * demi < hauteurEncoche) return [[demi + hauteurEncoche / 2, -demi - hauteurEncoche / 2]];
+            return [[demi + hauteurEncoche / 2, demi - hauteurEncoche / 2], [-demi + hauteurEncoche / 2, -demi - hauteurEncoche / 2]];
+        }
+        var haut = hauteurFinalePoints / 2 - decoupeStandard;
+        return [[haut, haut - hauteurEncoche], [-haut + hauteurEncoche, -haut]];
+    }
+
+    function dansEncoche(y, encoches, garde) {
+        for (var i = 0; i < encoches.length; i++) {
+            if (y < encoches[i][0] + garde && y > encoches[i][1] - garde) return true;
+        }
+        return false;
+    }
+
     function calculateHolePositions(start, end, maxSpacing) {
         var totalLength = Math.abs(end - start);
         if (totalLength <= 0) return [];

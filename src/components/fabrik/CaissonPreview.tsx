@@ -401,7 +401,7 @@ export function CaissonDoublePreview({
     // Calcul des trous de perçage pour chaque face
     const holes: { x: number; y: number }[] = [];
     const distanceAngle = 50 * scale;
-    const distanceBord = 25 * scale;
+    const distanceBord = 10 * scale;
     const espacementMax = 750 * scale;
     const eP = epaisseurParFace * scale;
     const decoupe = (epaisseurParFace - 1) * scale;
@@ -524,8 +524,13 @@ export function CaissonDoublePreview({
   const offsetY = 50;
 
   // Générer les trous pour les deux faces
-  const holesRecto = drillingHoles ? generateHoles(offsetX1, offsetY) : [];
-  const holesVerso = drillingHoles ? generateHoles(offsetX2, offsetY) : [];
+  // (côté potences, pas de trou dans une encoche ni à moins de 2 mm de son bord : même règle que le script Illustrator)
+  const gardeEncoche = 3.5 * scale;
+  const horsEncoche = (cote: number) => (t: { x: number; y: number }) =>
+    Math.abs(t.x - cote) > encocheLargeur + gardeEncoche ||
+    [encoche1Y, encoche2Y].every((ey) => t.y <= offsetY + ey - gardeEncoche || t.y >= offsetY + ey + encocheHauteur + gardeEncoche);
+  const holesRecto = drillingHoles ? generateHoles(offsetX1, offsetY).filter(horsEncoche(offsetX1 + preview.w)) : [];
+  const holesVerso = drillingHoles ? generateHoles(offsetX2, offsetY).filter(horsEncoche(offsetX2)) : [];
 
   // Segments d'encoches (1 seule en monopotence, 2 sinon)
   const encochesY = preview.mono ? [encoche1Y] : [encoche1Y, encoche2Y];

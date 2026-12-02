@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import {
@@ -14,6 +14,8 @@ import {
   Trash2,
   Pencil,
   MessageSquare,
+  ImagePlus,
+  Image as ImageIcon,
   Filter,
   X,
 } from "lucide-react";
@@ -25,6 +27,8 @@ import {
   useEditFeedback,
   useUpdateFeedbackStatut,
   useDeleteFeedback,
+  useImagesFeedback,
+  useRattrapageImages,
   FEEDBACK_TYPES,
   FEEDBACK_PRIORITES,
   FEEDBACK_STATUTS,
@@ -37,6 +41,7 @@ import type {
 } from "@/types/database";
 import { toast } from "sonner";
 import { getFirstName } from "@/lib/utils";
+import { cheminsImages, MAX_IMAGES } from "@/lib/feedbackImages";
 
 // Icônes par type
 const TYPE_ICONS: Record<FeedbackType, React.ElementType> = {
@@ -61,18 +66,72 @@ type FeedbackSaisie = {
   priorite: FeedbackPriorite;
 };
 
+type ImagesSaisie = { images: File[]; gardees: string[] };
+
+/** Image en grand, par-dessus la fenêtre (clic ou Échap pour fermer) */
+function ImageEnGrand({ url, onClose }: { url: string; onClose: () => void }) {
+  useEffect(() => {
+    const t = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", t);
+    return () => window.removeEventListener("keydown", t);
+  }, [onClose]);
+  return (
+    <button type="button" onClick={onClose} aria-label="Fermer l'image" className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-6 cursor-zoom-out">
+      <img src={url} alt="" className="max-w-full max-h-full object-contain rounded-lg" />
+    </button>
+  );
+}
+
+/** Petite image jointe, avec sa croix pour la retirer */
+function Vignette({ url, onRetirer }: { url?: string; onRetirer: () => void }) {
+  return (
+    <div className="relative w-20 h-20 rounded-lg overflow-hidden border border-gray-200 dark:border-slate-600 bg-gray-100 dark:bg-slate-700">
+      {url && <img src={url} alt="" className="w-full h-full object-cover" />}
+      <button type="button" onClick={onRetirer} aria-label="Retirer cette image"
+        className="absolute top-1 right-1 p-0.5 rounded-full bg-black/70 text-white hover:bg-red-600 transition-colors">
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
 // Modal de création de feedback — ou de modification, avec `initial`
 function CreateFeedbackModal({
   onClose,
   onCreate,
   isLoading,
   initial,
+  imagesInitiales,
 }: {
   onClose: () => void;
-  onCreate: (data: FeedbackSaisie) => void;
+  onCreate: (data: FeedbackSaisie, images: ImagesSaisie) => void;
   isLoading: boolean;
   initial?: FeedbackSaisie;
+  /** images déjà jointes (modification) : contenu de screenshot_url */
+  imagesInitiales?: string | null;
 }) {
+  const [gardees, setGardees] = useState<string[]>(() => cheminsImages(imagesInitiales));
+  const { data: liens } = useImagesFeedback(imagesInitiales);
+  const [images, setImages] = useState<File[]>([]);
+  const apercus = useMemo(() => images.map((f) => ({ f, url: URL.createObjectURL(f) })), [images]);
+  useEffect(() => () => apercus.forEach((a) => URL.revokeObjectURL(a.url)), [apercus]);
+  const champ = useRef<HTMLInputElement>(null);
+  const total = gardees.length + images.length;
+  const ajouter = (fichiers: File[]) => {
+    const bonnes = fichiers.filter((f) => f.type.startsWith("image/"));
+    if (!bonnes.length) return;
+    if (bonnes.length > MAX_IMAGES - total) toast.error(`${MAX_IMAGES} images au maximum`);
+    setImages((l) => [...l, ...bonnes].slice(0, MAX_IMAGES - gardees.length));
+  };
+  // Ctrl+V d'une capture n'importe où dans la fenêtre
+  const coller = (e: React.ClipboardEvent) => {
+    const f = Array.from(e.clipboardData.files);
+    if (f.some((x) => x.type.startsWith("image/"))) {
+      e.preventDefault();
+      ajouter(f);
+    }
+  };
+
   const [formData, setFormData] = useState<FeedbackSaisie>(
     initial ?? {
       titre: "",
@@ -88,7 +147,7 @@ function CreateFeedbackModal({
       toast.error("Veuillez remplir tous les champs");
       return;
     }
-    onCreate(formData);
+    onCreate(formData, { images, gardees });
   };
 
   return (
@@ -108,7 +167,16 @@ function CreateFeedbackModal({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          onPaste={coller}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            ajouter(Array.from(e.dataTransfer.files));
+          }}
+          className="p-6 space-y-4"
+        >
           {/* Type */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
@@ -170,6 +238,56 @@ function CreateFeedbackModal({
               className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
               required
             />
+          </div>
+
+          {/* Photos et captures */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+              Photos ou captures{" "}
+              <span className="font-normal text-gray-400 dark:text-slate-500">
+                (facultatif, {MAX_IMAGES} au maximum)
+              </span>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {gardees.map((c) => (
+                <Vignette
+                  key={c}
+                  url={liens?.find((l) => l.chemin === c)?.url}
+                  onRetirer={() => setGardees((l) => l.filter((x) => x !== c))}
+                />
+              ))}
+              {apercus.map((a) => (
+                <Vignette
+                  key={a.url}
+                  url={a.url}
+                  onRetirer={() => setImages((l) => l.filter((x) => x !== a.f))}
+                />
+              ))}
+              {total < MAX_IMAGES && (
+                <button
+                  type="button"
+                  onClick={() => champ.current?.click()}
+                  className="h-20 min-w-[180px] px-3 rounded-lg border-2 border-dashed border-gray-300 dark:border-slate-600 text-gray-500 dark:text-slate-400 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-300 transition-colors flex flex-col items-center justify-center gap-1 text-xs"
+                >
+                  <ImagePlus className="w-5 h-5" />
+                  Ajouter, glisser ou Ctrl+V
+                </button>
+              )}
+              <input
+                ref={champ}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  ajouter(Array.from(e.target.files ?? []));
+                  e.target.value = "";
+                }}
+              />
+            </div>
+            <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
+              Supprimées automatiquement une fois la demande traitée.
+            </p>
           </div>
 
           {/* Priorité */}
@@ -244,6 +362,8 @@ function FeedbackDetailModal({
     feedback.admin_comment || ""
   );
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const { data: liens, isLoading: imagesEnCours } = useImagesFeedback(feedback.screenshot_url);
+  const [grande, setGrande] = useState<string | null>(null);
 
   const TypeIcon = TYPE_ICONS[feedback.type];
   const typeInfo = FEEDBACK_TYPES.find((t) => t.value === feedback.type);
@@ -315,6 +435,33 @@ function FeedbackDetailModal({
               {feedback.description}
             </p>
           </div>
+
+          {/* Photos et captures */}
+          {(imagesEnCours || (liens && liens.length > 0)) && (
+            <div>
+              <h3 className="text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
+                Photos et captures
+              </h3>
+              {imagesEnCours ? (
+                <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
+              ) : (
+                <div className="flex flex-wrap gap-3">
+                  {liens!.map((l) => (
+                    <button
+                      key={l.chemin}
+                      type="button"
+                      onClick={() => setGrande(l.url)}
+                      aria-label="Agrandir l'image"
+                      className="rounded-lg overflow-hidden border border-gray-200 dark:border-slate-600 hover:border-blue-500 transition-colors cursor-zoom-in"
+                    >
+                      <img src={l.url} alt="" className="h-40 max-w-[280px] object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {grande && <ImageEnGrand url={grande} onClose={() => setGrande(null)} />}
 
           {/* Commentaire admin existant */}
           {feedback.admin_comment && !isAdmin && (
@@ -501,6 +648,15 @@ function FeedbackCard({
                 locale: fr,
               })}
             </span>
+            {feedback.screenshot_url && (
+              <>
+                <span>•</span>
+                <span className="flex items-center gap-1">
+                  <ImageIcon className="w-3 h-3" />
+                  {cheminsImages(feedback.screenshot_url).length}
+                </span>
+              </>
+            )}
             {feedback.admin_comment && (
               <>
                 <span>•</span>
@@ -538,8 +694,10 @@ export default function Feedbacks() {
   const deleteFeedback = useDeleteFeedback();
   const editFeedback = useEditFeedback();
 
-  const handleCreate = (data: FeedbackSaisie) => {
-    createFeedback.mutate(data, {
+  useRattrapageImages(feedbacks, isAdmin);
+
+  const handleCreate = (data: FeedbackSaisie, { images }: ImagesSaisie) => {
+    createFeedback.mutate({ ...data, images }, {
       onSuccess: () => setShowCreateModal(false),
     });
   };
@@ -548,10 +706,10 @@ export default function Feedbacks() {
   const peutModifier = (f: FeedbackWithAuthor) =>
     !!monId && f.created_by === monId && f.statut === "en_attente";
 
-  const handleEdit = (data: FeedbackSaisie) => {
+  const handleEdit = (data: FeedbackSaisie, { images, gardees }: ImagesSaisie) => {
     if (!editingFeedback) return;
     editFeedback.mutate(
-      { id: editingFeedback.id, data },
+      { id: editingFeedback.id, data, images, gardees, avant: cheminsImages(editingFeedback.screenshot_url) },
       { onSuccess: () => setEditingFeedback(null) }
     );
   };
@@ -568,7 +726,7 @@ export default function Feedbacks() {
 
   const handleDelete = () => {
     if (!selectedFeedback) return;
-    deleteFeedback.mutate(selectedFeedback.id, {
+    deleteFeedback.mutate(selectedFeedback, {
       onSuccess: () => setSelectedFeedback(null),
     });
   };
@@ -846,6 +1004,7 @@ export default function Feedbacks() {
             type: editingFeedback.type,
             priorite: editingFeedback.priorite,
           }}
+          imagesInitiales={editingFeedback.screenshot_url}
           onClose={() => setEditingFeedback(null)}
           onCreate={handleEdit}
           isLoading={editFeedback.isPending}

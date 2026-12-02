@@ -22,7 +22,7 @@
  * - syntaxe des modèles ([ … ] facultatif, A|B repli) : voir catalog.js.
  */
 
-const BUILTIN_VERSION = 8;
+const BUILTIN_VERSION = 9;
 
 /* Ordre d'affichage dans le menu Produit */
 const BUILTIN_ORDRE = ["Panneau", "Adhésif", "Caisson", "Lettres reliefs", "Bâche"];
@@ -103,7 +103,15 @@ const BUILTIN_CONFIGS = {
           { label: "Sans option", out: "" },
           { label: "Laqué", out: "" },
           { label: "Adhésivé", out: "" },
-          { label: "Laqué + adhésivé", out: "" }
+          { label: "Laqué + adhésivé", out: "" },
+          // plaque de médecin…: adhésif collé derrière le plexi, lu à travers (Carole, 26/11/2026)
+          { label: "Adhésivé au dos (plexi)", out: "" }
+        ] },
+      { id: "f_bsDos", label: "Blanc de soutien au dos", type: "dropdown",
+        condition: { on: "f_opt", value: "Adhésivé au dos (plexi)" },
+        options: [
+          { label: "Blanc de soutien total", out: "" },
+          { label: "Blanc de soutien sélectif", out: "" }
         ] },
       { id: "f_ral", label: "RAL", type: "text",
         condition: { on: "f_opt", values: ["Laqué", "Laqué + adhésivé"] } },
@@ -124,7 +132,7 @@ const BUILTIN_CONFIGS = {
           { label: "Blanc de soutien sélectif", out: "" },
           { label: "Blanc de soutien total", out: "" }
         ] },
-      champLamination(["Adhésivé", "Laqué + adhésivé"], true, true),
+      champLamination(["Adhésivé", "Laqué + adhésivé", "Adhésivé au dos (plexi)"], true, true),
       { id: "f_fix", label: "Fixation", type: "dropdown",
         options: [
           { label: "Sans", out: " " },
@@ -155,7 +163,9 @@ const BUILTIN_CONFIGS = {
       "{Option=Laqué + adhésivé}Laqué RAL {RAL}[ {Finition}] avec adhésif {Adhésif}[ {Lamination}] contrecollé" +
         "|{Option=Laqué + adhésivé}Laqué RAL (à définir)[ {Finition}] avec adhésif {Adhésif}[ {Lamination}] contrecollé",
       "{Option=Adhésivé}Adhésif {Adhésif}[ {Lamination}] contrecollé",
+      "{Option=Adhésivé au dos (plexi)}Adhésif transparent[ {Lamination}] contrecollé au dos (impression miroir, lecture à travers le plexi)",
       "{Blanc de soutien}",
+      "{Blanc de soutien au dos}",
       "{Fixation}[ RAL {RAL lisses}]",
       "{En plusieurs parties}",
       "{Pose}",
@@ -353,14 +363,14 @@ const BUILTIN_CONFIGS = {
         dependsOn: "f_opt",
         optionGroups: {
           "": [
-            { label: "Dibond 3 mm", out: "Panneau aluminium composite" },
+            { label: "Dibond 3 mm", out: "Aluminium composite" },
             { label: "PVC blanc", out: "PVC Blanc" },
             { label: "PVC noir", out: "PVC Noir" },
             { label: "Lettres boitiers", out: "Boitiers" },
             { label: "Lettres bloc LED", out: "Bloc LED" }
           ],
           "Face adhésivée": [
-            { label: "Dibond 3 mm", out: "Panneau aluminium composite" },
+            { label: "Dibond 3 mm", out: "Aluminium composite" },
             { label: "PVC blanc", out: "PVC Blanc" },
             { label: "PVC noir", out: "PVC Noir" },
             { label: "Lettres boitiers", out: "Boitiers" },
@@ -368,7 +378,7 @@ const BUILTIN_CONFIGS = {
           ],
           // laqué, un PVC blanc n'est plus blanc
           "Laquées": [
-            { label: "Dibond 3 mm", out: "Panneau aluminium composite" },
+            { label: "Dibond 3 mm", out: "Aluminium composite" },
             { label: "PVC blanc", out: "PVC" },
             { label: "PVC noir", out: "PVC Noir" },
             { label: "Lettres boitiers", out: "Boitiers" },

@@ -9,6 +9,41 @@ import type {
   FeedbackStatut,
 } from "@/types/database";
 import { toast } from "sonner";
+import { useEffect, useRef } from "react";
+import { cheminsImages, envoyerImages, liensImages, supprimerImages, texteChemins } from "@/lib/feedbackImages";
+
+// Feedback traité (terminé ou refusé) : ses images sont supprimées du serveur
+const estTraite = (s: FeedbackStatut) => s === "termine" || s === "refuse";
+
+/** Retire du serveur les images d'un feedback traité. En cas d'échec, les chemins restent notés : nouvel essai plus tard. */
+async function nettoyerImages(f: Pick<Feedback, "id" | "screenshot_url">): Promise<void> {
+  const chemins = cheminsImages(f.screenshot_url);
+  if (!chemins.length || !(await supprimerImages(chemins))) return;
+  await supabase.from("feedbacks").update({ screenshot_url: null }).eq("id", f.id);
+}
+
+/** Admin : rattrape les images restées sur le serveur (coupure réseau pendant le nettoyage) */
+export function useRattrapageImages(feedbacks: FeedbackWithAuthor[] | undefined, isAdmin: boolean) {
+  const queryClient = useQueryClient();
+  const essayes = useRef(new Set<string>());
+  useEffect(() => {
+    if (!isAdmin) return;
+    const aFaire = (feedbacks ?? []).filter((f) => estTraite(f.statut) && f.screenshot_url && !essayes.current.has(f.id));
+    if (!aFaire.length) return;
+    aFaire.forEach((f) => essayes.current.add(f.id));
+    void Promise.allSettled(aFaire.map(nettoyerImages)).then(() => queryClient.invalidateQueries({ queryKey: feedbackKeys.all }));
+  }, [feedbacks, isAdmin, queryClient]);
+}
+
+export function useImagesFeedback(screenshotUrl: string | null | undefined) {
+  const chemins = cheminsImages(screenshotUrl);
+  return useQuery({
+    queryKey: ["feedbacks-images", ...chemins],
+    queryFn: () => liensImages(chemins),
+    enabled: chemins.length > 0,
+    staleTime: 30 * 60 * 1000,
+  });
+}
 
 // Clés de requête
 export const feedbackKeys = {
@@ -111,19 +146,26 @@ export function useCreateFeedback() {
   const profile = useAuthStore((state) => state.profile);
 
   return useMutation({
-    mutationFn: async (
-      data: Omit<FeedbackInsert, "created_by">
-    ): Promise<Feedback> => {
+    mutationFn: async ({
+      images = [],
+      ...data
+    }: Omit<FeedbackInsert, "created_by"> & { images?: File[] }): Promise<Feedback> => {
+      if (images.length && !profile?.id) throw new Error("Non connecté");
+      const chemins = images.length ? await envoyerImages(images, profile!.id) : [];
       const { data: result, error } = await supabase
         .from("feedbacks")
         .insert({
           ...data,
+          ...(chemins.length ? { screenshot_url: texteChemins(chemins) } : {}),
           created_by: profile?.id,
         })
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        await supprimerImages(chemins).catch(() => undefined);
+        throw error;
+      }
       return result;
     },
     onSuccess: () => {
@@ -147,20 +189,32 @@ export function useEditFeedback() {
     mutationFn: async ({
       id,
       data,
+      images = [],
+      gardees,
+      avant,
     }: {
       id: string;
       data: Pick<FeedbackUpdate, "titre" | "description" | "type" | "priorite">;
+      images?: File[];
+      /** images déjà jointes que l'auteur garde, et celles d'avant la modification */
+      gardees: string[];
+      avant: string[];
     }): Promise<Feedback> => {
+      const nouvelles = images.length ? await envoyerImages(images, profile?.id ?? "") : [];
       const { data: result, error } = await supabase
         .from("feedbacks")
-        .update(data)
+        .update({ ...data, screenshot_url: texteChemins([...gardees, ...nouvelles]) })
         .eq("id", id)
         .eq("created_by", profile?.id ?? "")
         .eq("statut", "en_attente")
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        await supprimerImages(nouvelles).catch(() => undefined);
+        throw error;
+      }
+      await supprimerImages(avant.filter((c) => !gardees.includes(c))).catch(() => undefined);
       return result;
     },
     onSuccess: () => {
@@ -200,6 +254,7 @@ export function useUpdateFeedback() {
         .single();
 
       if (error) throw error;
+      if (estTraite(result.statut)) await nettoyerImages(result).catch(() => undefined);
       return result;
     },
     onSuccess: () => {
@@ -245,6 +300,7 @@ export function useUpdateFeedbackStatut() {
         .single();
 
       if (error) throw error;
+      if (estTraite(result.statut)) await nettoyerImages(result).catch(() => undefined);
       return result;
     },
     onSuccess: (_, variables) => {
@@ -270,8 +326,10 @@ export function useDeleteFeedback() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (id: string): Promise<void> => {
-      const { error } = await supabase.from("feedbacks").delete().eq("id", id);
+    mutationFn: async (f: Pick<Feedback, "id" | "screenshot_url">): Promise<void> => {
+      // les images d'abord : une fois le feedback supprimé, plus rien ne dirait où elles sont
+      if (!(await supprimerImages(cheminsImages(f.screenshot_url)))) throw new Error("images non supprimées");
+      const { error } = await supabase.from("feedbacks").delete().eq("id", f.id);
 
       if (error) throw error;
     },

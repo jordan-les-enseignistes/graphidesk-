@@ -112,6 +112,14 @@ attendu("Panneau", [...D, ["f_opt", "Laqué + adhésivé"], ["f_adh", "Transpare
 // une finition de laquage restée choisie ne qualifie pas l'adhésif
 attendu("Panneau", [...D, ["f_opt", "Laqué"], ["f_fin", "Mat"], ["f_opt", "Adhésivé"]],
   P + " - 1500 x 500 mm - Adhésif occultant contrecollé");
+// plexi adhésivé au dos, lu à travers (Carole, 26/11/2026)
+const PX = [["f_matiere", "Plexi transparent 5 mm"], ["f_larg", "300"], ["f_haut", "200"], ["f_opt", "Adhésivé au dos (plexi)"]];
+const PXT = "Panneau - Plexi transparent 5 mm - 300 x 200 mm - Adhésif transparent contrecollé au dos (impression miroir, lecture à travers le plexi)";
+attendu("Panneau", PX, PXT + " - Blanc de soutien total");
+attendu("Panneau", [...PX, ["f_bsDos", "Blanc de soutien sélectif"], ["f_fix", "Entretoises"], ["f_pose", "Extérieur"], ["f_qty", "2"]],
+  PXT + " - Blanc de soutien sélectif - Sur entretoises - Pose en extérieur - x 2 exemplaires");
+// revenu sur un autre choix : rien du collage au dos ne reste écrit
+attendu("Panneau", [...PX, ["f_opt", "Laqué"], ["f_ral", "9016"]], "Panneau - Plexi transparent 5 mm - 300 x 200 mm - Laqué RAL 9016");
 attendu("Panneau", [...D, ["f_fix", "Filins métalliques"]], P + " - 1500 x 500 mm - Suspendu par filins métalliques");
 
 /* =================================================================== ADHÉSIF */
@@ -234,8 +242,8 @@ attendu("Bâche", [...DB, ["f_bords", "Œillets avec renfort"], ["f_fix", "Serfl
 attendu("Bâche", [...DB, ["f_bords", "Fourreaux"], ["f_four", "Bas"], ["f_bords", "Ourlet"]], B + " - Ourlet");
 attendu("Bâche", [...DB, ["f_dimProv", true]], B.replace("1000 mm", "1000 mm (dimension provisoire)"));
 
-attendu("Lettres reliefs", DL, "Lettres reliefs - Panneau aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm");
-attendu("Lettres reliefs", [], "Lettres reliefs - Panneau aluminium composite - 3 mm - Non lumineuses - (en attente de dimension)");
+attendu("Lettres reliefs", DL, "Lettres reliefs - Aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm");
+attendu("Lettres reliefs", [], "Lettres reliefs - Aluminium composite - 3 mm - Non lumineuses - (en attente de dimension)");
 attendu("Lettres reliefs", [["f_opt", "Laquées"], ["f_matiere", "PVC blanc"], ["f_ep", "19 mm"], ["f_ral", "9016"], ["f_fin", "Mat"], ...DL],
   "Lettres reliefs - PVC - 19 mm - Non lumineuses - Laquées RAL 9016 mat - 1200 x 300 mm");
 attendu("Lettres reliefs", [["f_matiere", "PVC blanc"], ["f_ep", "19 mm"], ["f_opt", "Laquées"], ...DL],
@@ -255,21 +263,21 @@ attendu("Lettres reliefs", [["f_matiere", "Lettres boitiers"], ["f_lum", "Lumine
 attendu("Lettres reliefs", [["f_matiere", "Lettres boitiers"], ["f_lum", "Lumineux"], ...DL],
   "Lettres reliefs - Boitiers - 30 mm - Lumineuses - Éclairage face avant - 1200 x 300 mm");
 attendu("Lettres reliefs", [...DL, ["f_fix", "Entretoises + lisses"]],
-  "Lettres reliefs - Panneau aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm - Sur entretoises et sur lisses");
+  "Lettres reliefs - Aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm - Sur entretoises et sur lisses");
 attendu("Lettres reliefs", [["f_matiere", "Lettres bloc LED"], ["f_lum", "Lumineux"], ["f_eclairage", "Face avant et chant lumineux (Bloc LED)"], ...DL],
   "Lettres reliefs - Bloc LED - 30 mm - Lumineuses - Face et chant lumineux - 1200 x 300 mm");
 attendu("Lettres reliefs", [["f_matiere", "PVC blanc"], ["f_ep", "Autres"], ["f_epAutre", "12"], ...DL],
   "Lettres reliefs - PVC Blanc - 12 mm - Non lumineuses - 1200 x 300 mm");
-attendu("Lettres reliefs", [["f_opt", "Face adhésivée"], ...DL], "Lettres reliefs - Panneau aluminium composite - 3 mm - Non lumineuses - Adhésif occultant contrecollé sur la face - 1200 x 300 mm");
+attendu("Lettres reliefs", [["f_opt", "Face adhésivée"], ...DL], "Lettres reliefs - Aluminium composite - 3 mm - Non lumineuses - Adhésif occultant contrecollé sur la face - 1200 x 300 mm");
 // les tranches laquées ne concernent que les boitiers
 attendu("Lettres reliefs", [["f_matiere", "Lettres boitiers"], ["f_tranches", "7016"], ["f_matiere", "PVC noir"], ...DL],
   "Lettres reliefs - PVC Noir - 10 mm - Non lumineuses - 1200 x 300 mm");
 // changer d'option ne ramène pas la matière au premier choix
 attendu("Lettres reliefs", [["f_matiere", "PVC noir"], ["f_opt", "Laquées"], ["f_ral", "9005"], ...DL],
   "Lettres reliefs - PVC Noir - 10 mm - Non lumineuses - Laquées RAL 9005 - 1200 x 300 mm");
-attendu("Lettres reliefs", [...DL, ["f_fix", "Vissée"]], "Lettres reliefs - Panneau aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm - Vissées");
-attendu("Lettres reliefs", [...DL, ["f_fix", "Sur lisses"], ["f_lissesRal", "7016"]], "Lettres reliefs - Panneau aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm - Sur lisses RAL 7016");
-attendu("Lettres reliefs", [...DL, ["f_fix", "Tige filetée"], ["f_qty", "2"]], "Lettres reliefs - Panneau aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm - Sur tiges filetées - x 2 exemplaires");
+attendu("Lettres reliefs", [...DL, ["f_fix", "Vissée"]], "Lettres reliefs - Aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm - Vissées");
+attendu("Lettres reliefs", [...DL, ["f_fix", "Sur lisses"], ["f_lissesRal", "7016"]], "Lettres reliefs - Aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm - Sur lisses RAL 7016");
+attendu("Lettres reliefs", [...DL, ["f_fix", "Tige filetée"], ["f_qty", "2"]], "Lettres reliefs - Aluminium composite - 3 mm - Non lumineuses - 1200 x 300 mm - Sur tiges filetées - x 2 exemplaires");
 
 console.log("Spécification : " + reussis + " phrases conformes, " + echecs + " écart(s).");
 
