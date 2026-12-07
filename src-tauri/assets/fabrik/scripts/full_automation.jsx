@@ -311,9 +311,22 @@
 
             // fichier déjà à l'échelle 1:1 : pas de mise à l'échelle x10
             if (!dejaEchelle) {
+                // ⚠ « Mettre à l'échelle les angles » (Préférences > Général) : décoché, les arrondis des formes
+                // dynamiques (rectangle à coins arrondis…) ne suivent PAS l'agrandissement x10 → une pilule devient
+                // un rectangle presque carré dont les coins dépassent du visuel (Le Choix Funéraire, Carole, 07/12/2026).
+                // On le coche le temps de l'agrandissement, puis on remet le réglage du graphiste.
+                // (réglage non documenté par Adobe : 1 = coché, 2 = décoché)
+                var anglesAvant = null;
+                try {
+                    anglesAvant = app.preferences.getIntegerPreference("policyForPreservingCorners");
+                    app.preferences.setIntegerPreference("policyForPreservingCorners", 1);
+                } catch (e) {}
                 try {
                     group.resize(1000, 1000);
                 } catch (e) {}
+                if (anglesAvant === 2) {
+                    try { app.preferences.setIntegerPreference("policyForPreservingCorners", 2); } catch (e) {}
+                }
             }
 
             var margin = mmToPoints(20);
