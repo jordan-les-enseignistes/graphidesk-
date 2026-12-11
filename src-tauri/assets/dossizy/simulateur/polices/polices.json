@@ -1,0 +1,697 @@
+[
+  {
+    "id": "montserrat",
+    "nom": "Montserrat",
+    "categorie": "Bâton",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/montserrat (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "montserrat/montserrat-latin-400-normal.woff",
+        "octets": 20648
+      },
+      {
+        "graisse": 700,
+        "fichier": "montserrat/montserrat-latin-700-normal.woff",
+        "octets": 20672
+      }
+    ]
+  },
+  {
+    "id": "poppins",
+    "nom": "Poppins",
+    "categorie": "Bâton",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/poppins (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "poppins/poppins-latin-400-normal.woff",
+        "octets": 10532
+      },
+      {
+        "graisse": 700,
+        "fichier": "poppins/poppins-latin-700-normal.woff",
+        "octets": 10432
+      }
+    ]
+  },
+  {
+    "id": "raleway",
+    "nom": "Raleway",
+    "categorie": "Bâton",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/raleway (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "raleway/raleway-latin-400-normal.woff",
+        "octets": 22460
+      },
+      {
+        "graisse": 700,
+        "fichier": "raleway/raleway-latin-700-normal.woff",
+        "octets": 22800
+      }
+    ]
+  },
+  {
+    "id": "lato",
+    "nom": "Lato",
+    "categorie": "Bâton",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/lato (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "lato/lato-latin-400-normal.woff",
+        "octets": 17452
+      },
+      {
+        "graisse": 700,
+        "fichier": "lato/lato-latin-700-normal.woff",
+        "octets": 17624
+      }
+    ]
+  },
+  {
+    "id": "open-sans",
+    "nom": "Open Sans",
+    "categorie": "Bâton",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/open-sans (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "open-sans/open-sans-latin-400-normal.woff",
+        "octets": 17252
+      },
+      {
+        "graisse": 700,
+        "fichier": "open-sans/open-sans-latin-700-normal.woff",
+        "octets": 16684
+      }
+    ]
+  },
+  {
+    "id": "roboto",
+    "nom": "Roboto",
+    "categorie": "Bâton",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/roboto (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "roboto/roboto-latin-400-normal.woff",
+        "octets": 21060
+      },
+      {
+        "graisse": 700,
+        "fichier": "roboto/roboto-latin-700-normal.woff",
+        "octets": 21216
+      }
+    ]
+  },
+  {
+    "id": "josefin-sans",
+    "nom": "Josefin Sans",
+    "categorie": "Bâton",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/josefin-sans (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "josefin-sans/josefin-sans-latin-400-normal.woff",
+        "octets": 16156
+      },
+      {
+        "graisse": 700,
+        "fichier": "josefin-sans/josefin-sans-latin-700-normal.woff",
+        "octets": 15716
+      }
+    ]
+  },
+  {
+    "id": "nunito",
+    "nom": "Nunito",
+    "categorie": "Bâton arrondi",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/nunito (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "nunito/nunito-latin-400-normal.woff",
+        "octets": 20332
+      },
+      {
+        "graisse": 700,
+        "fichier": "nunito/nunito-latin-700-normal.woff",
+        "octets": 19988
+      }
+    ]
+  },
+  {
+    "id": "quicksand",
+    "nom": "Quicksand",
+    "categorie": "Bâton arrondi",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/quicksand (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "quicksand/quicksand-latin-400-normal.woff",
+        "octets": 20040
+      },
+      {
+        "graisse": 700,
+        "fichier": "quicksand/quicksand-latin-700-normal.woff",
+        "octets": 18992
+      }
+    ]
+  },
+  {
+    "id": "comfortaa",
+    "nom": "Comfortaa",
+    "categorie": "Bâton arrondi",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/comfortaa (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "comfortaa/comfortaa-latin-400-normal.woff",
+        "octets": 17372
+      },
+      {
+        "graisse": 700,
+        "fichier": "comfortaa/comfortaa-latin-700-normal.woff",
+        "octets": 17188
+      }
+    ]
+  },
+  {
+    "id": "fredoka",
+    "nom": "Fredoka",
+    "categorie": "Bâton arrondi",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/fredoka (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "fredoka/fredoka-latin-400-normal.woff",
+        "octets": 20124
+      },
+      {
+        "graisse": 700,
+        "fichier": "fredoka/fredoka-latin-700-normal.woff",
+        "octets": 19812
+      }
+    ]
+  },
+  {
+    "id": "oswald",
+    "nom": "Oswald",
+    "categorie": "Condensé / impact",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/oswald (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "oswald/oswald-latin-400-normal.woff",
+        "octets": 15692
+      },
+      {
+        "graisse": 700,
+        "fichier": "oswald/oswald-latin-700-normal.woff",
+        "octets": 16076
+      }
+    ]
+  },
+  {
+    "id": "bebas-neue",
+    "nom": "Bebas Neue",
+    "categorie": "Condensé / impact",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/bebas-neue (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "bebas-neue/bebas-neue-latin-400-normal.woff",
+        "octets": 11180
+      }
+    ]
+  },
+  {
+    "id": "anton",
+    "nom": "Anton",
+    "categorie": "Condensé / impact",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/anton (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "anton/anton-latin-400-normal.woff",
+        "octets": 15632
+      }
+    ]
+  },
+  {
+    "id": "archivo-black",
+    "nom": "Archivo Black",
+    "categorie": "Condensé / impact",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/archivo-black (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "archivo-black/archivo-black-latin-400-normal.woff",
+        "octets": 13004
+      }
+    ]
+  },
+  {
+    "id": "playfair-display",
+    "nom": "Playfair Display",
+    "categorie": "Serif",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/playfair-display (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "playfair-display/playfair-display-latin-400-normal.woff",
+        "octets": 26900
+      },
+      {
+        "graisse": 700,
+        "fichier": "playfair-display/playfair-display-latin-700-normal.woff",
+        "octets": 28296
+      }
+    ]
+  },
+  {
+    "id": "merriweather",
+    "nom": "Merriweather",
+    "categorie": "Serif",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/merriweather (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "merriweather/merriweather-latin-400-normal.woff",
+        "octets": 66996
+      },
+      {
+        "graisse": 700,
+        "fichier": "merriweather/merriweather-latin-700-normal.woff",
+        "octets": 66668
+      }
+    ]
+  },
+  {
+    "id": "cormorant-garamond",
+    "nom": "Cormorant Garamond",
+    "categorie": "Serif",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/cormorant-garamond (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "cormorant-garamond/cormorant-garamond-latin-400-normal.woff",
+        "octets": 30980
+      },
+      {
+        "graisse": 700,
+        "fichier": "cormorant-garamond/cormorant-garamond-latin-700-normal.woff",
+        "octets": 30248
+      }
+    ]
+  },
+  {
+    "id": "cinzel",
+    "nom": "Cinzel",
+    "categorie": "Serif",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/cinzel (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "cinzel/cinzel-latin-400-normal.woff",
+        "octets": 16616
+      },
+      {
+        "graisse": 700,
+        "fichier": "cinzel/cinzel-latin-700-normal.woff",
+        "octets": 17524
+      }
+    ]
+  },
+  {
+    "id": "abril-fatface",
+    "nom": "Abril Fatface",
+    "categorie": "Serif",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/abril-fatface (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "abril-fatface/abril-fatface-latin-400-normal.woff",
+        "octets": 16884
+      }
+    ]
+  },
+  {
+    "id": "roboto-slab",
+    "nom": "Roboto Slab",
+    "categorie": "Égyptienne",
+    "licence": "Apache-2.0",
+    "version": "5.3.0",
+    "source": "@fontsource/roboto-slab (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "roboto-slab/roboto-slab-latin-400-normal.woff",
+        "octets": 17664
+      },
+      {
+        "graisse": 700,
+        "fichier": "roboto-slab/roboto-slab-latin-700-normal.woff",
+        "octets": 17900
+      }
+    ]
+  },
+  {
+    "id": "alfa-slab-one",
+    "nom": "Alfa Slab One",
+    "categorie": "Égyptienne",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/alfa-slab-one (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "alfa-slab-one/alfa-slab-one-latin-400-normal.woff",
+        "octets": 14884
+      }
+    ]
+  },
+  {
+    "id": "pacifico",
+    "nom": "Pacifico",
+    "categorie": "Script",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/pacifico (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "pacifico/pacifico-latin-400-normal.woff",
+        "octets": 27100
+      }
+    ]
+  },
+  {
+    "id": "lobster",
+    "nom": "Lobster",
+    "categorie": "Script",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/lobster (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "lobster/lobster-latin-400-normal.woff",
+        "octets": 21856
+      }
+    ]
+  },
+  {
+    "id": "dancing-script",
+    "nom": "Dancing Script",
+    "categorie": "Script",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/dancing-script (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "dancing-script/dancing-script-latin-400-normal.woff",
+        "octets": 29132
+      },
+      {
+        "graisse": 700,
+        "fichier": "dancing-script/dancing-script-latin-700-normal.woff",
+        "octets": 30632
+      }
+    ]
+  },
+  {
+    "id": "great-vibes",
+    "nom": "Great Vibes",
+    "categorie": "Script",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/great-vibes (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "great-vibes/great-vibes-latin-400-normal.woff",
+        "octets": 34852
+      }
+    ]
+  },
+  {
+    "id": "sacramento",
+    "nom": "Sacramento",
+    "categorie": "Script",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/sacramento (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "sacramento/sacramento-latin-400-normal.woff",
+        "octets": 27192
+      }
+    ]
+  },
+  {
+    "id": "satisfy",
+    "nom": "Satisfy",
+    "categorie": "Script",
+    "licence": "Apache-2.0",
+    "version": "5.3.0",
+    "source": "@fontsource/satisfy (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "satisfy/satisfy-latin-400-normal.woff",
+        "octets": 26088
+      }
+    ]
+  },
+  {
+    "id": "yellowtail",
+    "nom": "Yellowtail",
+    "categorie": "Script",
+    "licence": "Apache-2.0",
+    "version": "5.3.0",
+    "source": "@fontsource/yellowtail (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "yellowtail/yellowtail-latin-400-normal.woff",
+        "octets": 22376
+      }
+    ]
+  },
+  {
+    "id": "tilt-neon",
+    "nom": "Tilt Neon",
+    "categorie": "Néon",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/tilt-neon (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "tilt-neon/tilt-neon-latin-400-normal.woff",
+        "octets": 22420
+      }
+    ]
+  },
+  {
+    "id": "neonderthaw",
+    "nom": "Neonderthaw",
+    "categorie": "Néon",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/neonderthaw (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "neonderthaw/neonderthaw-latin-400-normal.woff",
+        "octets": 39904
+      }
+    ]
+  },
+  {
+    "id": "monoton",
+    "nom": "Monoton",
+    "categorie": "Néon",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/monoton (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "monoton/monoton-latin-400-normal.woff",
+        "octets": 21192
+      }
+    ]
+  },
+  {
+    "id": "poiret-one",
+    "nom": "Poiret One",
+    "categorie": "Néon",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/poiret-one (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "poiret-one/poiret-one-latin-400-normal.woff",
+        "octets": 10952
+      }
+    ]
+  },
+  {
+    "id": "righteous",
+    "nom": "Righteous",
+    "categorie": "Rétro / display",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/righteous (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "righteous/righteous-latin-400-normal.woff",
+        "octets": 15628
+      }
+    ]
+  },
+  {
+    "id": "bungee",
+    "nom": "Bungee",
+    "categorie": "Rétro / display",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/bungee (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "bungee/bungee-latin-400-normal.woff",
+        "octets": 18248
+      }
+    ]
+  },
+  {
+    "id": "staatliches",
+    "nom": "Staatliches",
+    "categorie": "Rétro / display",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/staatliches (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "staatliches/staatliches-latin-400-normal.woff",
+        "octets": 13460
+      }
+    ]
+  },
+  {
+    "id": "limelight",
+    "nom": "Limelight",
+    "categorie": "Rétro / display",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/limelight (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "limelight/limelight-latin-400-normal.woff",
+        "octets": 16780
+      }
+    ]
+  },
+  {
+    "id": "permanent-marker",
+    "nom": "Permanent Marker",
+    "categorie": "Rétro / display",
+    "licence": "Apache-2.0",
+    "version": "5.3.0",
+    "source": "@fontsource/permanent-marker (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "permanent-marker/permanent-marker-latin-400-normal.woff",
+        "octets": 36116
+      }
+    ]
+  },
+  {
+    "id": "stardos-stencil",
+    "nom": "Stardos Stencil",
+    "categorie": "Pochoir",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/stardos-stencil (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "stardos-stencil/stardos-stencil-latin-400-normal.woff",
+        "octets": 18784
+      },
+      {
+        "graisse": 700,
+        "fichier": "stardos-stencil/stardos-stencil-latin-700-normal.woff",
+        "octets": 17236
+      }
+    ]
+  },
+  {
+    "id": "black-ops-one",
+    "nom": "Black Ops One",
+    "categorie": "Pochoir",
+    "licence": "OFL-1.1",
+    "version": "5.3.0",
+    "source": "@fontsource/black-ops-one (jsDelivr)",
+    "fichiers": [
+      {
+        "graisse": 400,
+        "fichier": "black-ops-one/black-ops-one-latin-400-normal.woff",
+        "octets": 30152
+      }
+    ]
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "name": "batizy-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Serveur MCP local de BATizy (tests) : Claude pilote un dossier, Jordan suit et valide dans GraphiDesk",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "test": "node --test tests/serveur.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "playwright-core": "1.63.0",
+    "zod": "^3.25.76"
+  }
+}

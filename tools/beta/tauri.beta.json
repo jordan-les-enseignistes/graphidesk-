@@ -1,0 +1,21 @@
+{
+  "productName": "GraphiDesk Beta",
+  "identifier": "fr.les-enseignistes.graphidesk.beta",
+  "app": {
+    "windows": [
+      {
+        "title": "GraphiDesk BÊTA - tests (ne pas utiliser pour la production)",
+        "width": 1500,
+        "height": 1000,
+        "minWidth": 1024,
+        "minHeight": 768,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true,
+        "devtools": true,
+        "dragDropEnabled": false
+      }
+    ]
+  },
+  "bundle": { "createUpdaterArtifacts": false }
+}

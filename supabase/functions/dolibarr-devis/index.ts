@@ -1,6 +1,6 @@
 // Edge Function : devis d'un dossier, lu dans Dolibarr (API REST officielle).
 //
-// Entrée  : POST { ref: "CO2609-5738" }  (JWT de l'utilisateur connecté à GraphiDesk)
+// Entrée  : POST { ref: "CO2609-5738" } ou { ref: "PR2609-00283" } (devis seul)  (JWT de l'utilisateur connecté à GraphiDesk)
 // Sortie  : { trouve, source: "propal" | "commande", ref, fichier, contenu (PDF base64),
 //             notes: { publique, privee }, lignes: [...] }  ou  { trouve: false, raison }
 //
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
   if (!diag) try { ref = String((await req.json()).ref ?? "").trim().toUpperCase(); } catch { /* corps illisible */ }
   const trace: string[] = [];
   enDiag = diag; journal = trace;
-  if (!/^CO\d{4}-\d{3,6}$/.test(ref)) return json({ trouve: false, raison: `Numéro de commande illisible : « ${ref} »` });
+  if (!/^(CO|PR)\d{4}-\d{3,6}$/.test(ref)) return json({ trouve: false, raison: `Numéro de commande illisible : « ${ref} »` });
 
   const appeler = async (chemin: string): Promise<Json> => {
     const r = await fetch(`${BASE}${chemin}`, { headers: { DOLAPIKEY: cle, Accept: "application/json" } });
@@ -60,7 +60,37 @@ Deno.serve(async (req) => {
     } catch { return null; }
   };
 
+  // PDF d'un devis (PR…) : le signé de préférence, sinon <ref>.pdf, sinon le premier PDF
+  const pdfPropal = async (p: Json): Promise<Json> => {
+    const docs: Json[] = (await appeler(`/documents?modulepart=propal&ref=${encodeURIComponent(p.ref)}`)) ?? [];
+    const pdfs = docs.map((d) => String(d.name ?? d.filename ?? "")).filter((n) => /\.pdf$/i.test(n));
+    const choix = pdfs.find((n) => /sign/i.test(n)) ?? pdfs.find((n) => n.toUpperCase() === `${p.ref}.PDF`) ?? pdfs[0];
+    if (!choix) return null;
+    const f = await telecharger("propal", `${p.ref}/${choix}`);
+    return f?.content ? { fichier: f.filename ?? choix, contenu: f.content } : null;
+  };
+
   try {
+    // 0. un devis seul (PR…), quand les pièces ne donnent pas encore de commande
+    if (ref.startsWith("PR")) {
+      let p: Json = await appeler(`/proposals/ref/${encodeURIComponent(ref)}`).catch(() => null);
+      for (const f of [`(t.ref:=:'${ref}')`, `(t.ref:like:'${ref}')`]) {
+        if (p?.id) break;
+        const liste: Json[] = (await appeler(`/proposals?sqlfilters=${encodeURIComponent(f)}&limit=1`).catch(() => null)) ?? [];
+        if (liste[0]?.id) p = await appeler(`/proposals/${liste[0].id}`);
+      }
+      if (!p?.id) return json({ trouve: false, raison: `Devis ${ref} introuvable dans Dolibarr` });
+      const notes = { publique: p.note_public ?? "", privee: p.note_private ?? "" };
+      const lignes = (p.lines ?? []).map((l: Json) => ({
+        libelle: l.product_label || l.label || "",
+        description: String(l.desc ?? l.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+        quantite: Number(l.qty ?? 0),
+      }));
+      const f = await pdfPropal(p);
+      if (f) return json({ trouve: true, source: "propal", ref: p.ref, ...f, notes, lignes });
+      return json({ trouve: false, raison: `Devis ${ref} trouvé, mais sans PDF`, notes, lignes });
+    }
+
     // 1. la commande (CO…)
     // selon la version de Dolibarr : accès direct par référence, sinon filtre « = » ou « like »
     let cmd: Json = await appeler(`/orders/ref/${encodeURIComponent(ref)}`).catch(() => null);
@@ -89,12 +119,8 @@ Deno.serve(async (req) => {
     for (const id of idsPropal) {
       const p = await appeler(`/proposals/${id}`);
       if (!p?.ref) continue;
-      const docs: Json[] = (await appeler(`/documents?modulepart=propal&ref=${encodeURIComponent(p.ref)}`)) ?? [];
-      const pdfs = docs.map((d) => String(d.name ?? d.filename ?? "")).filter((n) => /\.pdf$/i.test(n));
-      const choix = pdfs.find((n) => /sign/i.test(n)) ?? pdfs.find((n) => n.toUpperCase() === `${p.ref}.PDF`) ?? pdfs[0];
-      if (!choix) continue;
-      const f = await telecharger("propal", `${p.ref}/${choix}`);
-      if (f?.content) return json({ trouve: true, source: "propal", ref: p.ref, fichier: f.filename ?? choix, contenu: f.content, notes, lignes });
+      const f = await pdfPropal(p);
+      if (f) return json({ trouve: true, source: "propal", ref: p.ref, ...f, notes, lignes });
     }
 
     // 3. sinon, le PDF de la commande elle-même

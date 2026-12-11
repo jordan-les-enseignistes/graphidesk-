@@ -39,6 +39,13 @@ export function useTauriUpdater() {
   const checkForUpdate = useCallback(async () => {
     setState((s) => ({ ...s, checking: true, error: null }));
 
+    // GraphiDesk BÊTA (copie de test, tools/beta) : JAMAIS de mise à jour automatique, sinon l'installeur
+    // officiel remplacerait la copie de test par la version publiée
+    if (import.meta.env.VITE_BETA === "1") {
+      setState((s) => ({ ...s, available: false, checking: false }));
+      return;
+    }
+
     try {
       const updateResult = await check();
 

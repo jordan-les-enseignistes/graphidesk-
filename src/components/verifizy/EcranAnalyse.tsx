@@ -8,6 +8,7 @@ import { Check, Send, ThumbsDown } from "lucide-react";
 import type { Attente } from "@/lib/verifFab/conversation";
 import { formaterDuree } from "@/lib/verifFab/inventaire";
 import { BOUTON_PRINCIPAL, CARTE, MONO, NIVEAUX, SORA } from "./theme";
+import { useAlphaAdmin } from "@/lib/alpha";
 
 export type EtatEtape = "fait" | "encours" | "avenir";
 export interface Etape { nom: string; etat: EtatEtape; compte?: string }
@@ -29,7 +30,14 @@ export function EcranAnalyse(props: {
   onCibler: (choisis: string[]) => void;
   /** présent quand l'analyse s'est arrêtée sans rapport ni question */
   onRelancer?: () => void;
+  /** dans une carte (DossIzy, alpha) : sans les marges de page, titre plus petit */
+  compact?: boolean;
+  /** alpha : envoyer les points ET les réponses choisies à DossIzy (au lieu de répondre tout de suite) */
+  onEnvoyerDossizy?: (reponses: string[], precision: string) => void;
+  /** alpha : les points sont partis en correction dans DossIzy, la vérification reprendra seule */
+  attenteDossizy?: boolean;
 }) {
+  const alphaAdmin = useAlphaAdmin();
   const p = props.progression;
   // points du bilan contestés par le graphiste, avec sa raison : envoyés avec ses réponses
   const [contestes, setContestes] = useState<Map<string, string>>(new Map());
@@ -40,20 +48,22 @@ export function EcranAnalyse(props: {
     <Ligne key={`${niveau}${i}`} niveau={niveau} texte={t} conteste={contestes.has(t)} raison={contestes.get(t) ?? ""}
       onContester={peutContester ? () => contester(t) : undefined} onRaison={(r) => motiver(t, r)} />
   );
-  const repondre = (reponses: string[], precision: string) => {
+  const avecContestes = (precision: string) => {
     const liste = [...contestes];
     const ajout = liste.length
       ? `Points du bilan CONTESTÉS par le graphiste (ne les garde ni en erreur, ni en alerte, ni en remarque ; si sa raison décrit une façon de faire générale de l'atelier, propose-la avec proposer_regle) :\n${liste.map(([t, r]) => `• ${t}${r.trim() ? `\n  Raison du graphiste : ${r.trim()}` : ""}`).join("\n")}`
       : "";
-    props.onRepondre(reponses, [precision.trim(), ajout].filter(Boolean).join("\n\n"));
+    return [precision.trim(), ajout].filter(Boolean).join("\n\n");
   };
+  const repondre = (reponses: string[], precision: string) => props.onRepondre(reponses, avecContestes(precision));
+  const envoyerDossizy = props.onEnvoyerDossizy ? (reponses: string[], precision: string) => props.onEnvoyerDossizy!(reponses, avecContestes(precision)) : undefined;
   return (
-    <main className="w-full max-w-[960px] mx-auto px-8 pt-10 pb-14 flex flex-col gap-5">
-      <section className={`${CARTE} p-[30px] flex flex-col gap-6`}>
+    <main className={props.compact ? "w-full flex flex-col gap-4" : "w-full max-w-[960px] mx-auto px-8 pt-10 pb-14 flex flex-col gap-5"}>
+      <section className={`${CARTE} ${props.compact ? "p-5 gap-4" : "p-[30px] gap-6"} flex flex-col`}>
         <div className="flex flex-wrap justify-between items-end gap-4">
           <div>
             <span className="text-[13px] font-bold tracking-[1px] uppercase text-[var(--vz-accent-hi)]">Étape 2 sur 2 · Analyse</span>
-            <h1 style={SORA} className="mt-1.5 mb-0 font-bold text-[28px] tracking-[-0.5px]">
+            <h1 style={SORA} className={`mt-1.5 mb-0 font-bold tracking-[-0.5px] ${props.compact ? "text-[20px]" : "text-[28px]"}`}>
               {props.attente ? "J'ai besoin de toi avant de conclure" : props.titre}
             </h1>
           </div>
@@ -102,9 +112,15 @@ export function EcranAnalyse(props: {
         </section>
       )}
 
-      {props.attente && !props.occupe && (props.attente.ciblage
+      {alphaAdmin && props.attente && !props.occupe && props.attenteDossizy && (
+        <section className={`${CARTE} p-[22px] flex flex-col gap-1.5 border-[var(--vz-que-bord)]`}>
+          <span style={SORA} className="font-semibold text-[17px] text-[var(--vz-que)]">En attente de DossIzy</span>
+          <span className="text-[14.5px]">Les points et tes réponses sont partis en correction dans DossIzy. Je reprends seul dès qu'il représente les fichiers de FAB : je relis les nouveaux fichiers, puis je rends le rapport.</span>
+        </section>
+      )}
+      {props.attente && !props.occupe && !(alphaAdmin && props.attenteDossizy) && (props.attente.ciblage
         ? <CarteCiblageVz key={props.attente.toolUseId} attente={props.attente} onValider={props.onCibler} />
-        : <CarteQuestionsVz key={props.attente.toolUseId} attente={props.attente} onRepondre={repondre} />)}
+        : <CarteQuestionsVz key={props.attente.toolUseId} attente={props.attente} onRepondre={repondre} onEnvoyerDossizy={envoyerDossizy} />)}
 
       {props.occupe && !props.attente && (
         <p className="text-[14px] text-[var(--vz-muted)] m-0">Tu peux aller ailleurs dans GraphiDesk : l'analyse continue et je te préviens dès que j'ai fini. Ne ferme pas l'application.</p>
@@ -150,7 +166,8 @@ function Ligne({ niveau, texte, conteste, raison, onContester, onRaison }: {
   );
 }
 
-function CarteQuestionsVz({ attente, onRepondre }: { attente: Attente; onRepondre: (r: string[], p: string) => void }) {
+function CarteQuestionsVz({ attente, onRepondre, onEnvoyerDossizy }: { attente: Attente; onRepondre: (r: string[], p: string) => void; onEnvoyerDossizy?: (r: string[], p: string) => void }) {
+  const alphaAdmin = useAlphaAdmin();
   const [choix, setChoix] = useState<string[]>(() => attente.questions.map(() => ""));
   const [precision, setPrecision] = useState("");
   const complet = choix.every((c) => c.trim());
@@ -188,6 +205,13 @@ function CarteQuestionsVz({ attente, onRepondre }: { attente: Attente; onRepondr
           <Send className="w-4 h-4" /> Répondre
         </button>
       </div>
+      {alphaAdmin && onEnvoyerDossizy && (
+        // alpha : les points partent en correction dans DossIzy avec ces réponses ; la vérification reprendra quand il aura fini
+        <button type="button" onClick={() => onEnvoyerDossizy(choix, precision)}
+          className="self-start min-h-[40px] px-3.5 rounded-xl text-[14px] font-semibold border border-[var(--vz-accent-hi)] text-[var(--vz-text)] hover:bg-[var(--vz-surface2)] flex items-center gap-2">
+          <Send className="w-4 h-4" /> Envoyer les points et mes réponses à DossIzy
+        </button>
+      )}
     </section>
   );
 }

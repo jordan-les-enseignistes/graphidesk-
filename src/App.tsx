@@ -6,6 +6,8 @@ import { useAuthStore } from "@/stores/authStore";
 import { useThemeStore } from "@/stores/themeStore";
 import { supabase } from "@/lib/supabase";
 import { ROUTES } from "@/lib/constants";
+import { useAlphaAdmin } from "@/lib/alpha";
+import { useCurrentUserPermissions } from "@/hooks/useRoles";
 import { LoadingPage } from "@/components/ui/loading";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { ImportProgressBar } from "@/components/import/ImportProgressBar";
@@ -80,6 +82,14 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 }
 
 // Auth Initializer
+/** DossIzy : rendu par MainLayout ; ici seulement la porte (lib/alpha) — sans accès, retour au tableau de bord */
+function DossizyRoute() {
+  const acces = useAlphaAdmin();
+  const { isLoading } = useCurrentUserPermissions();
+  if (!acces && isLoading) return null;   // droits du rôle pas encore chargés : ne pas rediriger trop tôt
+  return acces ? null : <Navigate to={ROUTES.DASHBOARD} replace />;
+}
+
 function AuthInitializer({ children }: { children: React.ReactNode }) {
   const { initialized, setUser, setProfile, setSession, loadProfile, setLoading, setInitialized } =
     useAuthStore();
@@ -241,6 +251,8 @@ function App() {
               <Route path={ROUTES.SIMULATION_3D} element={<Simulation3D />} />
               {/* VérifIzy est rendu par MainLayout (reste monté pendant une analyse) */}
               <Route path={ROUTES.VERIF_FAB} element={null} />
+              {/* BATizy : rendu par MainLayout (reste monté pendant un travail) ; en test, admins seulement */}
+              <Route path={ROUTES.BATIZY} element={<DossizyRoute />} />
               <Route path={ROUTES.BIBLIOTHEQUE} element={<Bibliotheque />} />
               <Route path={ROUTES.RESSOURCES} element={<Ressources />} />
               <Route path={ROUTES.FEEDBACKS} element={<Feedbacks />} />

@@ -4,7 +4,7 @@
  * dernières vérifications.
  */
 import { useState } from "react";
-import { Archive, ArchiveRestore, FolderOpen, Loader2, Search, X } from "lucide-react";
+import { Archive, ArchiveRestore, FolderOpen, Loader2, Search, Trash2, X } from "lucide-react";
 import type { Rapport } from "@/lib/verifFab/conversation";
 import { BOUTON_PRINCIPAL, BOUTON_SECONDAIRE, CARTE, MONO, NIVEAUX, SORA } from "./theme";
 
@@ -74,6 +74,8 @@ export function EcranAccueil(props: {
   conversations: ConversationResume[];
   onOuvrir: (id: string) => void;
   onArchiver: (id: string, valeur: boolean) => void;
+  /** admin seulement : suppression définitive (vérification de test, mauvais dossier) */
+  onSupprimer?: (id: string) => void;
 }) {
   const [chemin, setChemin] = useState("");
   const [toutVoir, setToutVoir] = useState(false);
@@ -232,6 +234,13 @@ export function EcranAccueil(props: {
                     <span className="text-[13px] text-[var(--vz-muted)]">
                       {c.rapport ? `${n.erreur} erreur${n.erreur > 1 ? "s" : ""} · ${n.alerte} alerte${n.alerte > 1 ? "s" : ""} · ${n.question} question${n.question > 1 ? "s" : ""}${n.remarque ? ` · ${n.remarque} remarque${n.remarque > 1 ? "s" : ""}` : ""}${n.corrige ? ` · ${n.corrige} corrigé${n.corrige > 1 ? "s" : ""}` : ""}` : "Analyse non terminée"}
                     </span>
+                    <span className="relative z-10 flex items-center gap-0.5">
+                    {props.onSupprimer && (
+                      <button type="button" onClick={() => props.onSupprimer!(c.id)} title="Supprimer définitivement (hors statistiques)" aria-label="Supprimer"
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--vz-muted)] hover:text-[var(--vz-err)] p-1">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => props.onArchiver(c.id, !c.is_archived)}
@@ -241,6 +250,7 @@ export function EcranAccueil(props: {
                     >
                       {c.is_archived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
                     </button>
+                    </span>
                   </div>
                 </div>
               );

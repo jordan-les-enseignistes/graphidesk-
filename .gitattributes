@@ -1,0 +1,3 @@
+# DossIzy : ressources embarquées (tools/beta/preparer-dossizy.ps1), versionnées telles quelles :
+# aucune conversion de fin de ligne, sinon leur empreinte (fichier VERSION) changerait à l'extraction
+src-tauri/assets/dossizy/** -text

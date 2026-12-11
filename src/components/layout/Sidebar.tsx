@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useAlphaAdmin } from "@/lib/alpha";
 import { NavLink, useLocation } from "react-router-dom";
 import { useEffectiveRole } from "@/hooks/useEffectiveRole";
 import { useCurrentUserPermissions } from "@/hooks/useRoles";
@@ -39,6 +40,7 @@ import {
   HardDriveDownload,
   Table2,
   ShieldCheck,
+  FileCheck2,
 } from "lucide-react";
 
 interface NavItem {
@@ -47,9 +49,13 @@ interface NavItem {
   path: string;
   /** @deprecated utiliser `permission` à la place. Conservé pour rétro-compat. */
   adminOnly?: boolean;
+  /** DossIzy : visible UNIQUEMENT pour le rôle administrateur hors « Voir comme » (lib/alpha), jamais par un droit RBAC */
+  dossizy?: boolean;
   /** Clé de permission requise pour voir cet item (système RBAC). */
   permission?: string;
   badge?: number;
+  /** petite étiquette texte à droite du libellé (ex. « Bêta ») */
+  etiquette?: string;
 }
 
 interface NavGroup {
@@ -84,11 +90,20 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: "Mes outils",
+    // Outils qui travaillent sur le dossier à la place du graphiste (FabRik, vérification de FAB, BAT automatique)
+    label: "Automatisation",
     defaultOpen: true,
     items: [
       { label: "FabRik", icon: Wrench, path: ROUTES.FABRIK, permission: "access:fabrik" },
       { label: "VérifIzy", icon: ShieldCheck, path: ROUTES.VERIF_FAB, permission: "access:verif_fab" },
+      // Réservé au rôle administrateur (lib/alpha) tant que Jordan ne l'ouvre pas aux graphistes
+      { label: "DossIzy", icon: FileCheck2, path: ROUTES.BATIZY, dossizy: true, etiquette: "Alpha" },
+    ],
+  },
+  {
+    label: "Mes outils",
+    defaultOpen: true,
+    items: [
       // --- HEURES SUPPLÉMENTAIRES : MASQUÉ DEPUIS v1.1.12 ---
       // Le suivi des heures est désormais géré via Tiimizy (https://tiimizy.fr).
       // L'onglet est caché côté UI mais tout le code HS est conservé (page, hooks, composants, routes)
@@ -130,11 +145,13 @@ export function Sidebar() {
   const { isAdmin } = useEffectiveRole();
   const appVersion = useAppVersion();
   const { data: permissions } = useCurrentUserPermissions();
+  const dossizyVisible = useAlphaAdmin();
 
   // Fonction synchrone pour décider si un item est visible
   // Pattern super-admin : si isAdmin (et pas en mode "Voir comme"), tout est visible.
   // Sinon on applique le système granulaire de permissions.
   const canSeeItem = (item: NavItem): boolean => {
+    if (item.dossizy) return dossizyVisible;
     if (!item.permission && !item.adminOnly) return true;
     if (isAdmin) return true; // super-admin
     if (item.adminOnly && !item.permission) return false; // pas admin et legacy adminOnly
@@ -170,6 +187,7 @@ export function Sidebar() {
     // Par défaut, tous les groupes ouverts
     return {
       "Gestion de projet": true,
+      "Automatisation": true,
       "Mes outils": true,
       "Administration": true,
     };
@@ -217,6 +235,11 @@ export function Sidebar() {
         {!collapsed && (
           <>
             <span className="truncate flex-1">{item.label}</span>
+            {item.etiquette && (
+              <span className="rounded-md border border-teal-400/50 bg-teal-400/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-teal-300">
+                {item.etiquette}
+              </span>
+            )}
             {showBadge && (
               <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-sky-500 px-1.5 text-xs font-bold text-white">
                 {item.badge! > 99 ? "99+" : item.badge}

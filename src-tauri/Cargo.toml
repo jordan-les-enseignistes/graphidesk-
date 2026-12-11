@@ -1,6 +1,6 @@
 [package]
 name = "graphidesk"
-version = "1.18.8"
+version = "1.18.9"
 description = "Application de suivi des dossiers graphistes - Les Enseignistes"
 authors = ["Les Enseignistes"]
 license = "UNLICENSED"
@@ -18,6 +18,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 serde_json = "1.0"
 base64 = "0.22"
+# empreinte des outils téléchargés par DossIzy (pack d'outils : vérification avant installation)
+sha2 = "0.10"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 # dépliage des squelettes de dossier (le zip sait stocker les dossiers VIDES,

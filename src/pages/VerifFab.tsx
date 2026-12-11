@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { open } from "@tauri-apps/plugin-dialog";
+import { ask, open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { FolderOpen, LayoutDashboard, Moon, Plus, Sun, X } from "lucide-react";
@@ -21,6 +21,9 @@ import { CLE_NOTIFS_VERIFIZY, useVerifizyNotifs } from "@/hooks/useVerifizyNotif
 import { useArchiveDossier } from "@/hooks/useDossiers";
 import { verdictEffectif } from "@/components/verifizy/EcranAccueil";
 import { supabase } from "@/lib/supabase";
+import { annoncer, archiverDansDossizy, useLiaison } from "@/lib/liaisons";
+import { useAlphaAdmin } from "@/lib/alpha";
+import { useVerifizyDirect, type MoteurVerif, type ResultatLancement } from "@/lib/verifizyDirect";
 import { useAuthStore } from "@/stores/authStore";
 import { useHasPermission } from "@/hooks/useHasPermission";
 import { blocDepuisFichier, inventaireTexte, listerDossier } from "@/lib/verifFab/outils";
@@ -47,6 +50,21 @@ const CONSIGNE = "Vérifie ce dossier avant le lancement en fabrication.";
 const PREFIXE_CONTEXTE = "[À propos de : ";
 
 interface Candidat { chemin: string; score: number }
+
+/** Devis d'une commande dans Dolibarr (API officielle, clé côté serveur) */
+async function devisDolibarr(co: string): Promise<DevisDolibarr> {
+  let dolibarr: DevisDolibarr = { etat: "absent", ref: co, raison: "Dolibarr injoignable" };
+  try {
+    const { data } = await supabase.functions.invoke("dolibarr-devis", { body: { ref: co } });
+    if (data?.trouve && data.contenu) {
+      const bin = atob(data.contenu);
+      const octets = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+      dolibarr = { etat: "trouve", ref: data.ref, notes: data.notes, fichier: new File([octets], data.fichier ?? `${data.ref}.pdf`, { type: "application/pdf" }) };
+    } else dolibarr = { etat: "absent", ref: co, raison: data?.raison ?? "Devis introuvable", notes: data?.notes };
+  } catch { /* reste « absent » : le graphiste peut toujours déposer le devis */ }
+  return dolibarr;
+}
 interface OptsDossier { dossierId?: string; nom?: string }
 
 /* ---------------------------------------------------- mémoire locale du poste */
@@ -136,6 +154,8 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
   const monId = profil?.id;
   const prenom = (profil?.full_name ?? "").split(" ")[0] || "toi";
   const estAdmin = useHasPermission("manage:users");
+  // Bêta + admin : liaisons avec DossIzy et pilotage depuis DossIzy (lib/alpha) ; rien de tout ça pour les autres
+  const alphaAdmin = useAlphaAdmin();   // DossIzy pilote VérifIzy pour qui a DossIzy (lib/alpha)
   const [params, setParams] = useSearchParams();
   const { theme, variables, basculer } = useThemeVerifizy();
   // VérifIzy reste monté quand on va ailleurs dans GraphiDesk (MainLayout)
@@ -232,24 +252,14 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
   // devis absent du dossier : recherche dans Dolibarr (API officielle, clé côté serveur)
   const chercherDevisDolibarr = useCallback(async (chemin: string, co: string) => {
     setPrep((p) => (p && p.chemin === chemin ? { ...p, dolibarr: { etat: "recherche", ref: co } } : p));
-    let dolibarr: DevisDolibarr = { etat: "absent", ref: co, raison: "Dolibarr injoignable" };
-    try {
-      const { data } = await supabase.functions.invoke("dolibarr-devis", { body: { ref: co } });
-      if (data?.trouve && data.contenu) {
-        const bin = atob(data.contenu);
-        const octets = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
-        dolibarr = { etat: "trouve", ref: data.ref, notes: data.notes, fichier: new File([octets], data.fichier ?? `${data.ref}.pdf`, { type: "application/pdf" }) };
-      } else dolibarr = { etat: "absent", ref: co, raison: data?.raison ?? "Devis introuvable", notes: data?.notes };
-    } catch { /* reste « absent » : le graphiste peut toujours déposer le devis */ }
+    const dolibarr = await devisDolibarr(co);
     setPrep((p) => (p && p.chemin === chemin ? { ...p, dolibarr } : p));
   }, []);
 
   /* ------------------------------------------------ préparation (sans API) */
-  const preparer = useCallback(async (chemin: string, opts: OptsDossier = {}) => {
-    let entrees;
-    try { entrees = await listerDossier(chemin); }
-    catch (e) { toast.error(String(e)); return; }
+  /** Ce que VérifIzy trouve dans le dossier (inventaire, note du client, n° de commande si le devis manque), sans écran */
+  const inspecter = useCallback(async (chemin: string, opts: OptsDossier = {}) => {
+    const entrees = await listerDossier(chemin);
     memoriserChemin(opts.dossierId, chemin);
     const client = clientDuChemin(chemin);
     let noteClient = "";
@@ -258,13 +268,25 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
       noteClient = data?.note ?? "";
     }
     const inventaire = classerInventaire(entrees);
-    // pas de devis dans le dossier : on le cherche dans Dolibarr, sans bloquer l'écran
     const co = inventaire.aDevis ? null : numeroCommande(entrees, opts.nom, chemin);
-    setPrep({ chemin, opts, entrees, inventaire, client, noteClient, dolibarr: co ? { etat: "recherche", ref: co } : null });
-    if (co) void chercherDevisDolibarr(chemin, co);
+    return { prep: { chemin, opts, entrees, inventaire, client, noteClient, dolibarr: co ? { etat: "recherche", ref: co } as DevisDolibarr : null }, co };
+  }, []);
+
+  const preparer = useCallback(async (chemin: string, opts: OptsDossier = {}) => {
+    let r;
+    try { r = await inspecter(chemin, opts); }
+    catch (e) { toast.error(String(e)); return; }
+    // des centaines de fichiers : c'est presque toujours le dossier du client entier (tous ses magasins), pas celui de la commande
+    // (Jordan, 30/11/2026 : Z:\A\AXIAL, 2 374 fichiers, analyse estimée à 5 h 30)
+    const nbFichiers = r.prep.entrees.filter((e) => !e.est_dossier).length;
+    if (nbFichiers > 400)
+      toast.warning(`Ce dossier contient ${nbFichiers} fichiers : c'est sans doute le dossier du client entier. Choisis plutôt le dossier de la commande (« Changer de dossier »).`, { duration: 15000 });
+    setPrep(r.prep);
+    // pas de devis dans le dossier : on le cherche dans Dolibarr, sans bloquer l'écran
+    if (r.co) void chercherDevisDolibarr(chemin, r.co);
     setChoixServeur(null);
     setEcran("preparation");
-  }, [chercherDevisDolibarr]);
+  }, [inspecter, chercherDevisDolibarr]);
 
   const parcourir = async (titre?: string): Promise<string | null> => {
     const choix = await open({ directory: true, defaultPath: racine, title: titre ? `Dossier serveur de « ${titre} »` : "Dossier de production à vérifier" });
@@ -317,6 +339,7 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
           supabase.from("verif_conversations").select("modele").eq("id", conv.id).single()
             .then(({ data }) => data && setActive((a) => (a ? { ...a, modele: data.modele } : a)));
           await supabase.from("verif_conversations").update({ rapport, statut: "terminee", updated_at: new Date().toISOString() }).eq("id", conv.id);
+          annoncer({ type: "verification", dossierId: conv.dossier_id, chemin: conv.chemin_dossier });
         },
       }));
       setAttente(r.attente);
@@ -342,8 +365,11 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
     }
   };
 
-  const lancerAnalyse = async (choix: { devis: File | null; sansDevis: boolean; annexes: string[]; contexte: string; memoriser: boolean }) => {
-    if (!prep || !monId) return;
+  type Prep = NonNullable<typeof prep>;
+  type Choix = { devis: File | null; sansDevis: boolean; annexes: string[]; contexte: string; memoriser: boolean };
+  const lancerAnalyse = (choix: Choix) => { if (prep) void lancerAvec(prep, choix); };
+  const lancerAvec = async (prep: Prep, choix: Choix) => {
+    if (!monId) return;
     // note client : enregistrée, mise à jour ou retirée selon la case « Mémoriser »
     if (prep.client) {
       if (choix.memoriser && choix.contexte)
@@ -395,6 +421,63 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
     if (!active?.chemin_dossier || !attente) return;
     lancer(active, messages, await reponseAuCiblage(attente, choisis, messages, ctx()));
   };
+  /* ------------------------------------------------ alpha : VérifIzy piloté depuis DossIzy (lib/verifizyDirect) */
+  const pilote = useRef({ inspecter, lancerAvec, lancer, repondre, cibler, occupe, attente, active });
+  pilote.current = { inspecter, lancerAvec, lancer, repondre, cibler, occupe, attente, active };
+  const attentesDossizy = useVerifizyDirect((st) => st.attentesDossizy);
+  useEffect(() => {
+    if (!alphaAdmin) return;
+    const moteur: MoteurVerif = {
+      // lancement direct, sans écran de préparation : réglages par défaut de VérifIzy (annexes conseillées, devis du dossier
+      // ou de Dolibarr, note du client) ; ce qui demande une décision est renvoyé à DossIzy au lieu d'être deviné
+      lancer: async ({ chemin, dossierId, nom, sansDevis }) => {
+        const m = pilote.current;
+        if (m.occupe) return { ok: false, raison: "occupe", message: `VérifIzy analyse déjà « ${m.active?.titre ?? "un dossier"} » : attends la fin de cette analyse.` };
+        if (m.attente && m.active && m.active.chemin_dossier !== chemin)
+          return { ok: false, raison: "occupe", message: `VérifIzy attend tes réponses sur « ${m.active.titre} » : réponds-y d'abord (onglet VérifIzy).` };
+        let r;
+        try { r = await m.inspecter(chemin, { dossierId: dossierId ?? undefined, nom }); }
+        catch (e) { return { ok: false, raison: "erreur", message: String(e) }; }
+        const n = r.prep.entrees.filter((e) => !e.est_dossier).length;
+        if (n > 400) return { ok: false, raison: "trop_gros", message: `${chemin} contient ${n} fichiers : c'est sans doute le dossier du client entier, pas celui de la commande.` };
+        let prep = r.prep, devis: File | null = null;
+        if (r.co) { const d = await devisDolibarr(r.co); prep = { ...prep, dolibarr: d }; devis = d.etat === "trouve" ? d.fichier ?? null : null; }
+        if (!prep.inventaire.aDevis && !devis && !sansDevis)
+          return { ok: false, raison: "sans_devis", message: "Aucun devis trouvé, ni dans le dossier ni dans Dolibarr." };
+        await m.lancerAvec(prep, {
+          devis, sansDevis: !prep.inventaire.aDevis && !devis,
+          annexes: prep.inventaire.annexes.filter((a) => a.coche).map((a) => a.chemin),
+          contexte: prep.noteClient, memoriser: !!prep.noteClient,
+        });
+        return { ok: true };
+      },
+      // la FAB corrigée par DossIzy est revenue : la vérification qui attendait reprend (réponses de Jordan + retour de DossIzy)
+      reprendre: async (conversationId, reponses, precision): Promise<ResultatLancement> => {
+        const m = pilote.current;
+        if (m.occupe) return { ok: false, raison: "occupe", message: `VérifIzy analyse déjà « ${m.active?.titre ?? "un dossier"} ».` };
+        const { data: c } = await supabase.from("verif_conversations").select(COLONNES).eq("id", conversationId).maybeSingle();
+        if (!c?.chemin_dossier) return { ok: false, raison: "erreur", message: "Vérification introuvable." };
+        const { data } = await supabase.from("verif_messages").select("role, contenu").eq("conversation_id", conversationId).order("ordre");
+        const msgs = ((data ?? []) as { role: "user" | "assistant"; contenu: Bloc[] }[]).map((x) => ({ role: x.role, content: x.contenu }));
+        const at = attenteDepuisHistorique(msgs);
+        if (!at || at.ciblage) return { ok: false, raison: "erreur", message: "VérifIzy n'attend plus de réponses sur cette vérification." };
+        const conv = c as Conversation;
+        setActive(conv); setMessages(msgs); setAttente(at); setEcran("session");
+        debut.current = Date.now();
+        setAction("Je relis les fichiers corrigés par DossIzy…");
+        const ctxL = { conversationId: conv.id, dossier: conv.chemin_dossier!, suivi: setEnCours, surRapport: () => {} };
+        // une question sans réponse choisie : VérifIzy la déduit du retour de DossIzy
+        const toutes = at.questions.map((_, i) => reponses[i]?.trim() || "Pas de réponse de Jordan : déduis-la du retour de DossIzy ci-dessous.");
+        void m.lancer(conv, msgs, await reponseAuxQuestions(at, toutes, precision, msgs, ctxL));
+        return { ok: true };
+      },
+      repondre: (reponses, precision) => void pilote.current.repondre(reponses, precision),
+      cibler: (choisis) => void pilote.current.cibler(choisis),
+    };
+    useVerifizyDirect.setState({ moteur });
+    return () => useVerifizyDirect.setState({ moteur: null });
+  }, [alphaAdmin]);
+
   const discuter = (texte: string, contexte: string | null) => {
     if (!active) return;
     const t = contexte ? `${PREFIXE_CONTEXTE}${contexte}]\n${texte}` : texte;
@@ -411,6 +494,7 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
     setActive({ ...active, rapport });
     const { error } = await supabase.from("verif_conversations").update({ rapport }).eq("id", active.id);
     if (error) toast.error(`Enregistrement impossible : ${error.message}`);
+    else annoncer({ type: "verification", dossierId: active.dossier_id, chemin: active.chemin_dossier });
     charger();
   };
 
@@ -421,6 +505,14 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
     await supabase.from("verif_conversations").update({ is_archived: valeur }).eq("id", id);
     charger();
     const c = conversations.find((x) => x.id === id);
+    // Bêta : archiver ici archive aussi le dossier DossIzy lié (et inversement, voir lib/liaisons)
+    if (alphaAdmin && valeur && c) {
+      try {
+        const n = await archiverDansDossizy(c.dossier_id, c.chemin_dossier, true);
+        if (n) toast.success("Dossier archivé aussi dans DossIzy");
+      } catch (e) { toast.error(`DossIzy non archivé : ${String(e)}`); }
+      annoncer({ type: "archive", source: "verifizy", dossierId: c.dossier_id, chemin: c.chemin_dossier, archive: true });
+    }
     if (!valeur || !c?.dossier_id || !c.rapport) return;
     const etat = verdictEffectif(c.rapport);
     if (etat !== "conforme" && etat !== "corrige") return;
@@ -428,9 +520,39 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
     if (d && !d.is_archived) setArchiverAussi({ dossierId: c.dossier_id, nom: d.nom });
   };
 
+  /** Suppression définitive (admin) : vérification de test ou faite sur le mauvais dossier, retirée des statistiques
+   *  (Jordan, 30/11/2026). Les messages partent avec elle ; le coût déjà payé reste compté. */
+  const supprimer = async (id: string) => {
+    const c = conversations.find((x) => x.id === id);
+    const question = `Supprimer définitivement la vérification « ${c?.titre ?? ""} » ?\n\nElle disparaît de VérifIzy et des statistiques (le coût déjà payé reste compté). Impossible d'annuler.`;
+    let ok = false;
+    try { ok = await ask(question, { title: "Supprimer la vérification", kind: "warning", okLabel: "Supprimer", cancelLabel: "Annuler" }); }
+    catch { ok = window.confirm(question); }
+    if (!ok) return;
+    const { data, error } = await supabase.from("verif_conversations").delete().eq("id", id).select("id");
+    if (error) { toast.error(`Suppression impossible : ${error.message}`); return; }
+    if (!data?.length) { toast.error("Suppression refusée par la base : la règle de suppression (migration 20261130000000_verif_suppression) n'est pas encore installée."); return; }
+    toast.success("Vérification supprimée");
+    if (active?.id === id) { setActive(null); setEcran("accueil"); }
+    charger();
+    annoncer({ type: "verification", dossierId: c?.dossier_id ?? null, chemin: c?.chemin_dossier ?? null });
+  };
+
+  // un autre onglet a changé un dossier (archivé dans DossIzy…) : la liste se met à jour tout de suite
+  useLiaison((l) => { if (alphaAdmin && l.type === "archive" && l.source === "dossizy") charger(); });
+
   /* ------------------------------------------------ entrée depuis la liste des dossiers */
   const dossierTraite = useRef<string | null>(null);
   useEffect(() => {
+    // depuis DossIzy : « Vérifier avec VérifIzy » donne directement le chemin du dossier client → nouvelle vérification préparée
+    const chemin = alphaAdmin ? params.get("chemin") : null;
+    if (actif && chemin && monId && dossierTraite.current !== "chemin:" + chemin) {
+      dossierTraite.current = "chemin:" + chemin;
+      const dossierId = params.get("dossier") ?? undefined, nom = params.get("nom") ?? undefined;
+      setParams({}, { replace: true });
+      void preparer(chemin, { dossierId, nom });
+      return;
+    }
     const dossierId = params.get("dossier");
     if (!actif || !dossierId || !monId || dossierTraite.current === dossierId) return;
     dossierTraite.current = dossierId;
@@ -536,6 +658,15 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
     return { etapes, pourcent, resteSec, action };
   }, [tic, active?.rapport, attente, action, messages.length]);
 
+  // alpha : la vérification affichée est publiée pour DossIzy (mêmes données que l'écran d'analyse)
+  useEffect(() => {
+    if (!alphaAdmin) return;
+    useVerifizyDirect.setState({ etat: active ? {
+      conversationId: active.id, dossierId: active.dossier_id ?? null, chemin: active.chemin_dossier ?? null, titre: active.titre,
+      occupe, attente, bilan, progression, rapport: (active.rapport as Rapport | null) ?? null,
+    } : null });
+  }, [alphaAdmin, active, occupe, attente, bilan, progression]);
+
   /* ------------------------------------------------ rendu */
   const dansSession = ecran === "session" && active;
   const afficherRapport = dansSession && active.rapport && !attente && (indexRapport >= 0 || !occupe);
@@ -598,6 +729,7 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
           conversations={conversations}
           onOuvrir={ouvrir}
           onArchiver={archiver}
+          onSupprimer={estAdmin ? (id) => void supprimer(id) : undefined}
         />
       )}
 
@@ -626,6 +758,7 @@ export default function VerifFab({ actif = true }: { actif?: boolean }) {
           bilan={bilan}
           onRepondre={repondre}
           onCibler={cibler}
+          attenteDossizy={alphaAdmin && !!active && !!attentesDossizy[active.id]}
           onRelancer={!occupe && !attente && active.chemin_dossier
             ? () => preparer(active.chemin_dossier!, { dossierId: active.dossier_id ?? undefined, nom: active.titre })
             : undefined}

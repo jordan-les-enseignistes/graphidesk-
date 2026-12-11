@@ -130,6 +130,14 @@ export const PERMISSIONS: PermissionDefinition[] = [
     category: "access",
   },
   {
+    // DossIzy (12/12/2026) : décoché pour tous les rôles ; Jordan l'ouvre lui-même ici quand il le décide (lib/alpha)
+    key: "access:batizy",
+    label: "Module DossIzy (dossiers automatiques)",
+    description:
+      "Traitement d'un dossier de A à Z par l'IA (BAT, VT, FAB, rangement). Chaque graphiste doit avoir son propre abonnement Claude et le pack d'outils installé.",
+    category: "access",
+  },
+  {
     key: "access:maquette_vt",
     label: "Module Maquette suite VT",
     description:

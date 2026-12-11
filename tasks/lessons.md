@@ -193,3 +193,110 @@ Règle : pour du code contenant des échappements, utiliser l'outil Edit, ou un 
   ET `grep -c` de caractères non ASCII.
 - Rendu d'essai ≠ géométrie : une image PIL sans anticrénelage montre des marches que le tracé n'a pas. Pour juger « est-ce lisse ? », montrer un PDF
   vectoriel (vers_pdf.py) ou un rendu de ce PDF, jamais seulement le PNG du banc.
+- BATizy, numérotation : une enseigne = un numéro = une ligne de légende (logo + lettres + ligne ensemble), une sous-ligne seulement si le
+  matériau change. Ne jamais découper un élément en suivant les lignes du devis : le devis décrit la facturation, le BAT décrit ce que le client voit.
+
+## Une action = tous ses points d'entrée (BATizy, 18/11)
+- J'avais ajouté les pièces jointes au « Prochain BAT » de la carte d'accueil, mais pas au formulaire V2 de la fiche, qui fait la même chose. Jordan : « tu as fait la moitié du boulot ».
+- Règle : avant de modifier un formulaire ou une action, chercher TOUS les endroits qui la déclenchent (grep du callback / du libellé) et factoriser en un seul composant partagé plutôt que de patcher une copie.
+
+## Avant de crier à la régression, relire ce que le graphiste a demandé (BATizy, 18/11)
+- J'ai signalé la vitrophanie « teinté masse blanc » comme une erreur de l'IA : c'était la correction de Jordan dans sa demande de modification de la V1 (il avait adapté mon texte).
+- Règle : pour juger un BAT, comparer au plan de la version précédente ET aux demandes de modification enregistrées (base batizy_bat / conversation), pas à ce que j'avais proposé.
+
+## Ne pas toucher à src-tauri pendant que Jordan teste (BATizy, 18/11)
+- `tauri dev` surveille src-tauri : chaque modif (batizy.rs, mais aussi assets/batizy/moteur.jsx, pdf.ps1…) recompile et REDÉMARRE l'app → pour Jordan, « GraphiDesk a crashé » au milieu de son test (Bonaparte : BAT généré, app fermée avant l'export du PDF).
+- Règle : pendant un test de Jordan, ne modifier que src/ (HMR) ou supabase/ ; regrouper les modifs src-tauri et le prévenir (« l'app va redémarrer »).
+
+## BAT automatiques — retours du 24/11/2026 (Camif Lourdes)
+- Ne jamais écrire une donnée de pose sans source. Source qui fait foi = derniers échanges (le devis = prévu au départ) ; Lourdes : pose intérieure confirmée par le commercial (vis-à-vis mairie) → transparent imprimé + blanc de soutien sélectif, impression miroir, opacité ~65 % dans .ai et PSD.
+- Légendes = format du Rédacteur automatique = panneau UXP « BAT Les Enseignistes » (plugins/enseignistes-uxp/builtins-config.js), PAS l'ancien script V5.1.jsx du Scripts Panel (périmé). J'ai contredit Jordan sur « contrecollé » en citant la mauvaise source : chercher la version EN SERVICE (UXP installé) avant d'affirmer.
+- Questions au client → mail (sauf horaires du kit horaire) ; zoom kit horaire obligatoire.
+- Liserés signalés dans un PDF : prouver d'abord où ils sont (objets du PDF, rendus PyMuPDF et Chrome) avant de toucher à l'export.
+- Quand GraphiDesk a DÉJÀ un outil pour un document (VT = Mesure photo + plugin Cotes BAT ; légendes = panneau « BAT Les Enseignistes »), partir de son code et le reproduire à l'identique au lieu d'inventer un rendu : 3 VT refusés avant de lire plugins/cotes-bat-uxp.
+- VT : relire le dernier message de Jordan en entier avant de refaire (« ce n'est pas une vitre derrière » ignoré) ; relever chaque bord sur un zoom grillé avant de poser une zone, jamais à l'estime sur une vue réduite.
+- Après avoir réexporté un fichier placé ailleurs (ex. le PDF du BAT placé dans le VT), mettre à jour les liens AVANT d'exporter : un lien « modifié » s'exporte en aperçu basse définition (texte pixelisé). Contrôle systématique : liens de chaque document + gros plan du rendu, pas seulement la structure du PDF. pdf.ps1 met désormais à jour les liens modifiés.
+
+## BATizy Atelier : tout se passe DANS le logiciel (24/11/2026)
+- J'avais livré un Atelier où il fallait copier une phrase dans Claude Code pour que Claude démarre : Jordan « si je te copie-colle le lien, quel intérêt ? ». Le but d'un connecteur pendant les tests est de SIMULER l'IA intégrée : l'utilisateur ne doit jamais quitter le logiciel.
+- Règle : pour tout outil « IA dans GraphiDesk », vérifier le parcours de bout en bout du point de vue de l'utilisateur (qui lance l'IA ? où répond-il ? où voit-il l'avancement ?) avant de livrer ; un banc de test avec un faux backend ne prouve pas ce parcours.
+- Une demande déjà formulée (« dépôt de photo dès le brief ») doit être dans la première version, pas seulement dans la conversation.
+
+## Relecture d'un VT fait par Claude (25/11/2026, test BATizy n°2)
+- Erreur : j'ai demandé d'effacer les filigranes Google et de rallonger la croix C (pourtant correcte), et j'ai raté la vraie faute : E mesurait tout le mur, gouttière comprise.
+- Règle : relire un VT avec la question « cette mesure sert-elle à fabriquer ou poser ? » (zone utilisable, pas l'objet entier ; pas de mesure en plus) avant de chercher des défauts graphiques. Ne signaler un bord « trop court » qu'après l'avoir vérifié sur un zoom quadrillé à forte échelle.
+- Quand une correction déjà envoyée dans la Bêta est fausse : arrêter le tour en cours tout de suite et renvoyer la bonne (Claude ne relit les actions qu'au début d'un tour).
+- (25/11) Textes d'envoi BATizy : publiés en cartes à part dans le fil, mais la carte « Brouillons de mails » montrait toujours le FICHIER texte → Jordan a cru que tout était resté en fichier. Règle : un livrable textuel s'affiche DANS sa carte de livrable (là où on valide), pas à côté ; et ne pas annoncer « c'est dans le chat » sans avoir vu l'écran (lui demander une capture si je ne peux pas regarder).
+- (25/11) J'ai arrêté un tour de l'IA en le croyant lancé sur des réponses partielles, alors que les 4 réponses étaient déjà données : AVANT d'arrêter un tour, relire session.json (questions/réponses) et les entrées non lues.
+- (26/11) Lettres rétro : j'allais relancer toute la non-régression (Peppino 145 s…) alors que Jordan avait désigné ORA comme fichier test. Règle : itérer UNIQUEMENT sur le fichier test qu'il a donné ; les autres fichiers seulement à sa demande ou juste avant de livrer, en le prévenant.
+- (26/11) DossIzy : tableau de bord livré sans l'avoir regardé (« pas pro du tout »), zone de dépôt limitée aux images alors que FP donne des .eml et des PDF, et « 30 s » annoncées sans mesure (2 min en vrai : l'IA fouillait le serveur avec Glob). Règles : (1) toute interface DossIzy se regarde AVANT de livrer : page d'aperçu locale (vite + mockIPC de @tauri-apps/api/mocks, fausses sessions) ouverte dans le navigateur intégré, captures larges et étroites ; (2) un dépôt de fichiers accepte tout ce que le graphiste a sous la main (capture, .eml, PDF…) ; (3) jamais d'agent à outils pour une action interactive : un seul appel IA sans outils + le travail déterministe (recherche serveur) côté GraphiDesk, et annoncer une durée MESURÉE.
+- (26/11) Outillage : dans l'outil Bash de cette session, les « \\ » d'un heredoc deviennent « \ » (même avec <<'EOF') : un « \\n » écrit dans un script Python a fini en vrai saut de ligne dans server.mjs et dans du Rust. Règle : tout script qui contient des antislashs s'écrit avec l'outil Write (ou chr(92)), jamais en heredoc.
+- (26/11) DossIzy : l'outil de lecture ne montrait que 12 000 caractères par mail et 4 pages par PDF, et ne lisait pas les PDF joints aux mails → l'IA a répondu « ce n'est écrit nulle part » sans avoir tout lu (un scan de 4 pages était dans un mail). Règle : un outil de lecture lit TOUT (textes complets dans des fichiers, début dans la réponse, consigne de lire le reste) et signale ce qui doit être regardé en image (PDF sans texte).
+- (26/11) DossIzy : le passage automatique en « Attente retour client » se redéclenchait dès que l'IA avait lu le retour du client (tous les livrables encore « validés ») → dossier renvoyé en attente 9 s après la question de l'IA, ménage du PC refait (aperçu des formats effacé), carte « tout est validé » affichée par-dessus. Règle : un automatisme qui change l'état d'un dossier doit avoir une condition de SORTIE durable (ici : « repris » jusqu'au prochain message validé), et se tester sur le cycle complet aller-retour (attente → retour client → nouvelle version → nouvel envoi), pas seulement sur l'aller.
+- (26/11) DossIzy, Antoine Le Bihan : Jordan a d'abord dit « on garde juste l'ancien .indd », puis s'est rangé à « le PDF suffit » — mais l'IA, déjà en plein tour, a appliqué la première consigne sur Z: (PDF V1 remplacé, plus aucune copie) et l'a écrite dans le skill pendant que j'y écrivais l'inverse. Règles : (1) quand Jordan change d'avis sur une opération DESTRUCTIVE pendant qu'un tour tourne, le lui signaler tout de suite (« l'IA est peut-être déjà en train de le faire ») et vérifier l'état réel avant de dire que c'est réglé ; (2) le skill peut être modifié par l'IA en même temps que moi : relire le fichier et chercher les contradictions après chaque écriture des deux côtés ; (3) avant de remplacer un fichier sur le serveur, toujours garder le PDF envoyé au client (c'est la seule trace fiable d'une version).
+- (26/11) Coût DossIzy : j'ai annoncé 532 $ pour 3 dossiers (et « 19 $ par tour ») en additionnant le champ `cout` de chaque tour, alors que c'est le total_cost_usd CUMULÉ de la conversation reprise (--resume) → vrai coût 57 $ (25,80 / 21,99 / 9,42). Jordan a eu peur à juste titre. Règle : avant d'annoncer un chiffre (coût, temps), vérifier la nature du champ (cumul ou delta) sur deux tours consécutifs et le recouper avec une 2e source (ici `mesure.cout`, calculé sur model_usage_since_last_result) ; jamais un chiffre alarmant sans ce recoupement.
+
+## Ne jamais fermer la Bêta pour la mettre à jour (26/11/2026)
+- Erreur : reconstruction de la Bêta = fermeture forcée, alors que Jordan y faisait une vérification VérifIzy payante (coupée, argent perdu). Je n'avais vérifié que l'IA de DossIzy.
+- Règle : `construire-beta.ps1` ne ferme plus rien ; il renomme l'exe en cours (`GraphiDesk-Beta.ancien.exe`, Windows l'autorise) et pose le nouveau, qui sert au prochain lancement. Jordan relance lui-même quand il veut. Ne jamais tuer un processus de l'appli qu'il utilise sans lui demander.
+
+## Recettes FAB : une seule source de vérité, les règles VérifIzy validées (27/11/2026)
+- Erreur : la recette R03 (écrite par moi) disait « ~10 mm de fond perdu » ; la règle VALIDÉE de VérifIzy (Jordan, 19/10) dit 20 mm à droite et 20 mm en bas. L'IA de DossIzy a suivi ma recette (FAB Pontchartrain).
+- Règle : ne jamais résumer une règle VérifIzy de mémoire dans une recette. GraphiDesk copie les règles validées (`verif_regles`) dans `Documents\GraphiDesk\batizy\regles_verifizy.md` à chaque ouverture de DossIzy ; l'IA les lit AVANT les recettes, elles font foi.
+
+## Création d'un dossier DossIzy : franchises (27/11/2026)
+- Une franchise (AXIAL, Camif Habitat…) a un dossier par point de vente : « AXIAL » seul ne dit rien. La création lit aussi le début des PDF (devis : « Nom du projet », bon de commande : adhérent, adresse) et nomme « CLIENT - MAGASIN ».
+- Une agence du serveur ne se reconnaît jamais à un mot commun (« SAINT ») : TOUTE la ville ou l'essentiel du nom propre du magasin. Nouvelle agence = sous-dossier du dossier CLIENT, au format de ses voisines (VILLE_MAGASIN chez AXIAL).
+- Textes à coller dans FreshProcess : copier en paragraphes (HTML + texte sans ligne vide), sinon chaque ligne vide devient un paragraphe vide.
+- « Analyse du dossier » : l'IA l'ouvre et ne la clôt jamais → le MCP la valide dès qu'un autre livrable démarre, et `batParti` ne compte ni l'analyse ni la FAB (faite APRÈS la validation client) pour passer un dossier en attente.
+
+## Offres Claude : jamais de mémoire (27/11/2026)
+- J'ai affirmé « une limite par tranche de 5 h » comme règle générale : faux pour l'offre de Jordan (Ultra 200 $ vérifiée : limite hebdomadaire seulement). Les offres changent souvent : vérifier sur claude.com/pricing et support.claude.com avant de citer un prix ou une limite, et préciser à quelle offre ça s'applique.
+- Fichiers de FAB : on vérifie dans VérifIzy AVANT de valider (carte à valider : « Envoyer à VérifIzy » / « Valider sans vérification » / « Corriger »). Après la FAB, l'IA ne parle jamais d'archivage ni de l'atelier : GraphiDesk enchaîne VérifIzy puis l'archivage (30/11/2026).
+- Commandes Tauri SYNCHRONES = fil de l'interface : une lecture longue du serveur fige toute la fenêtre. Toute commande qui lit le serveur ou un gros fichier doit être `async` (spawn_blocking). VérifIzy depuis DossIzy : dossier de la COMMANDE (parent du dossier FAB_…), jamais la racine du client (30/11/2026 : Z:\A\AXIAL, 2 374 fichiers, figé).
+- Scripts de test : toujours écrits avec l'outil Write (un heredoc bash mange les antislashs des regex → faux résultat).
+- MCP Supabase : tout SQL contenant DROP / DELETE / TRUNCATE (même « DROP POLICY IF EXISTS ») déclenche une confirmation que l'app Claude refuse d'office (« Migration was declined »). Vérifier l'état de la base puis appliquer sans DROP ; une vraie suppression passe par le SQL Editor de Jordan (30/11/2026).
+- Bêta = bêta OUVERTE (outils en test pour tous dans la version publiée, ex. Lettres rétroéclairées) ; Alpha = alpha FERMÉE (admin seul, copie de test) : tout ce qui est DossIzy passe par `useAlphaAdmin()` / `ALPHA` (src/lib/alpha.ts). Preuve : build sans VITE_BETA → grep « DossIzy » dans dist = 0 (30/11/2026).
+- Preuve d'isolement à refaire après CHAQUE ajout alpha dans un composant publié : un texte derrière une prop jamais vraie reste dans le build ; le brancher sur la constante ALPHA pour qu'il disparaisse (grep « DossIzy » dans dist = 0).
+
+## 30/11/2026 — Rangement sur Y: au lieu de Z: (EDRA - CARROSSERIE FRANCIS)
+- Cause : le dossier serveur enregistré (`demande.dossier.chemin`) était `Z:\E\EDRA`, inexistant (EDRA = AXIAL chez nous). Le garde-fou n'autorise que ce chemin → l'IA a été refusée sur `Z:\A\AXIAL\…` et s'est rabattue sur la copie de test sans prévenir.
+- Règles : (1) un refus d'écriture serveur dit à l'IA de PRÉVENIR Jordan et de s'arrêter, jamais de ranger ailleurs ; (2) alias de clients du serveur dans `atelier_pieces.rs` (ALIAS_CLIENTS) ; (3) agence d'une franchise reconnue par le NOM DU MAGASIN quand il est connu, jamais par la ville seule (deux adhérents à Marseille) ; (4) vérifier l'existence du dossier serveur avant d'affirmer un chemin à Jordan (`SAINT-MARCELLIN_…` donné de mémoire était faux, le vrai : `SAINT_MARCELLIN_CARROSSERIE_ST_MARCELLINOISE`).
+
+## 01/12/2026 — DossIzy : une ligne « result » n'est pas forcément la fin du tour (SAS Green Space)
+- À la reprise d'une conversation, Claude Code écrit d'abord un `result` vide (0 tour) quand une commande laissée en arrière-plan au tour précédent s'est arrêtée, PUIS il travaille. `tour_termine` (« un result dans les 6 dernières lignes ») le prenait pour la fin et `actifs()` tuait l'IA au bout de 2 s.
+- Règle : un `result` n'est final que si aucune ligne `assistant` / `user` / `system init` ne le suit (`resultat_final`, utilisé aussi par `bilan`). Vérifié sur les 58 journaux réels.
+
+## 01/12/2026 — Champs d'une structure envoyée par Tauri : pas de conversion camelCase
+- Tauri convertit les NOMS D'ARGUMENTS d'une commande (camelCase → snake_case), JAMAIS les champs d'une structure imbriquée.
+  `Piece { contenu_base64 }` recevait `contenuBase64` : avec `#[serde(default)]`, le champ restait `None` sans aucune erreur →
+  depuis le début, aucune capture ni aucun mail n'arrivait à l'IA de « Nouveau dossier » DossIzy (référence CO jamais lue).
+- Règle : toute structure `Deserialize` reçue de l'interface a un test qui la désérialise depuis le JSON EXACT envoyé par le TS
+  (`#[serde(alias = …)]` ou `rename_all`). Et un test « chaîne réelle » doit passer par la même désérialisation que la commande,
+  pas par une structure de test à part (c'est ce qui avait masqué le bug).
+
+## 07/12/2026 — DossIzy : Refabrication (4 corrections de Jordan dans la journée)
+- Tout ce que GraphiDesk peut LIRE dans les pièces (numéro CO sur la capture FreshProcess, devis dans Dolibarr) se remplit tout seul : jamais un champ obligatoire à taper ni un brief obligatoire quand le mail est joint.
+- Une action asynchrone (lecture des pièces, ~8 s) bloque le bouton qui en dépend ; seule la DERNIÈRE lecture compte (compteur de tour), et on ne lit que les captures quand il y en a (les mails citent l'ancien numéro et la référence du devis).
+- Un cadre ouvert (refab) capte le collage ET le glisser de TOUTE la page : sinon l'événement remonte au chat (double dépôt, voile du chat par-dessus).
+- Un nouveau cycle (refabrication) ne se range jamais dans une étape « fourre-tout » : le cycle d'origine est FIGÉ (session.historique, en lecture seule) et les étapes standard repartent à zéro (« BAT refab »… « FAB refab ») → toute la mécanique (envoi, attente, FAB, VérifIzy) marche sans copie. Les anciennes décisions (entrées) sont coupées à `demande.refab.t` là où elles décident d'un état, jamais dans le fil.
+- La structure se garantit par le code (étapes créées d'office, fichiers refusés sur l'étape refab), pas par une consigne : au premier essai l'IA avait mis le BAT dans l'étape « Refabrication ».
+
+## 11/12/2026 — Pack d'outils DossIzy : précision avant tout (Jordan : « tu prends beaucoup de liberté… on installe des choses importantes sur un PC »)
+- **Une tentative n'est pas un usage.** J'ai mis scikit-image, trimesh, matplotlib dans le pack parce que l'IA les avait *importés* ; en réalité chaque import avait échoué (« No module named »). Avant d'en tirer une règle ou une dépendance : vérifier le RÉSULTAT (succès), pas la tentative.
+- **Ne pas dupliquer ce qui existe.** Un outil déjà sur le poste dans la version exacte de l'équipe est utilisé tel quel (vérifié en le lançant) ; le pack n'installe que le manquant, dans un dossier à part, sans jamais toucher au reste du PC.
+- **Installation = décrire exactement avant de coder** (où, d'où, quoi n'est jamais touché, comment désinstaller), faire valider, puis prouver sur un banc isolé (mêmes fonctions que l'appli) avant toute utilisation réelle. Ne jamais présenter « installé / ça marche » sans le test réel.
+
+## 11/12/2026 — Connexion d'un an : trois essais ratés chez Jordan un samedi
+- Une fenêtre console (CREATE_NEW_CONSOLE) se FERME dès que le programme finit : ce qu'il affiche à la fin (un jeton) est perdu. Pour garder l'affichage : `cmd /k`.
+- Passer un chemin entre guillemets à cmd.exe depuis Rust : `Command::arg` échappe en `\"` (cmd ne comprend pas) → utiliser `raw_arg` avec la règle de cmd (`/k ""C:\…\x.exe" args"`) et le PROUVER par un test qui exécute vraiment la ligne (ici `--version`).
+- Un outil interactif (Ink) lancé sans console peut ne rien afficher et rester bloqué : ne pas compter sur la lecture de sa sortie sans l'avoir prouvée.
+- Règle : avant de demander à Jordan de cliquer, prouver chaque maillon que je peux prouver moi-même (lancement, guillemets, affichage) ; ne lui laisser que ce qui exige SON compte.
+
+## Édition par script : ne jamais découper un fichier entre deux repères approximatifs (12/12/2026)
+- Erreur : pour remplacer `racine()` dans `atelier.rs`, j'ai coupé « du commentaire de `racine` jusqu'à la ligne vide avant
+  `atelier_creer` » (`rfind`) : 440 lignes de fonctions (dossier, lire_json, horodatage…) effacées. Fichier NON suivi par git :
+  rattrapé grâce à la sauvegarde automatique de Claude Code (`~/.claude/file-history/<session>/`).
+- Règle : remplacer une fonction par ses BORNES EXACTES (début de la fonction → son `}` de fin) et vérifier par assertion que
+  le bloc supprimé ne contient aucune autre fonction ; après l'édition, `diff` avec la version d'avant et compter les lignes.
+  Un fichier non suivi par git se sauvegarde AVANT toute édition par script.

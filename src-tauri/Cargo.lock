@@ -1414,13 +1414,14 @@ dependencies = [
 
 [[package]]
 name = "graphidesk"
-version = "1.18.8"
+version = "1.18.9"
 dependencies = [
  "base64 0.22.1",
  "log",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

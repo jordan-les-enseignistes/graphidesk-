@@ -4,6 +4,8 @@ import { useAuthStore } from "@/stores/authStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
 import type { Dossier, DossierWithGraphiste, DossierFilters } from "@/types";
 import { toast } from "sonner";
+import { suivreArchivageMesDossiers } from "@/lib/liaisons";
+import { useAlphaAdmin } from "@/lib/alpha";
 
 // Clés de requête
 export const dossierKeys = {
@@ -349,6 +351,7 @@ export function useUpdateDossier() {
 // Hook pour archiver un dossier
 export function useArchiveDossier() {
   const queryClient = useQueryClient();
+  const alphaAdmin = useAlphaAdmin();
   const profile = useAuthStore((state) => state.profile);
 
   return useMutation({
@@ -362,6 +365,8 @@ export function useArchiveDossier() {
         .eq("id", id);
 
       if (error) throw error;
+      // Bêta : le dossier est fini partout, DossIzy et VérifIzy l'archivent aussi (lib/liaisons)
+      if (alphaAdmin) await suivreArchivageMesDossiers(id, profile!.id);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: dossierKeys.all });

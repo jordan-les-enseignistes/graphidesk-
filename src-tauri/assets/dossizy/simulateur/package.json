@@ -1,0 +1,27 @@
+{
+  "name": "simulateur-enseigne",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "verif": "tsc --noEmit",
+    "captures": "node banc/capturer.mjs",
+    "essai:publier": "node banc/publier-essai.mjs",
+    "essai:servir": "vite preview --outDir .essai --port 5199 --strictPort",
+    "gestes": "node banc/essais-gestes.mjs"
+  },
+  "dependencies": {
+    "clipper2-ts": "^2.0.1-19",
+    "modern-screenshot": "^4.7.0",
+    "opentype.js": "^2.0.0",
+    "pdfjs-dist": "^6.5.438",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/opentype.js": "^1.3.10",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.7"
+  }
+}

@@ -713,6 +713,93 @@ Demande de Jordan : générer le BAT .indd à partir de la maquette, des avant/a
   - piège : scriptPreferences en mm → pointSize = "8pt" (un nombre seul = des mm)
   - validé par Jordan : réf. client du revendeur ajoutée à la référence (« CO… / Réf. client : … ») ; mention « kit d'installation »
     retirée pour un adhésif seul ; cotes = celles du fichier (L x H) même si la fiche FP les inverse ; QR/éléments fins = géré à la FAB, pas une question BAT
+- Test 7 (GDS Sarzeau CO2606-5490, 18/11/2026) : 9 p. en 42 s (zone rue Paul Helleu : avant / après / maquette / zoom porte ; zone rue du Maréchal Foch : avant / après / maquette ; vue 3D).
+  Devis absent du dossier (fourni par Jordan) : dans le logiciel, le récupérer via la fonction `dolibarr-devis` (comme VérifIzy).
+  - le BAT suit la MAQUETTE, chaque écart avec le devis ou les notes FP passe en orange (dimensions de l'enseigne, base line en 1 ou 2 plaques, drapeau lumineux ou non, porte blanc teinté masse, mur de mots et adhésifs « double fenêtre » absents de la maquette)
+  - même enseigne sur deux rues = mêmes numéros + « x 2 » ; numéros de FAB 8a / 8b repris tels quels
+  - la VT peut être une maquette PROVISOIRE (tél. et horaires périmés) : on suit la maquette
+  - PIÈGES InDesign : gabarit d'une ancienne version → document « converti », `doc.save()` refuse (« L'utilisateur a annulé ») → `doc.save(fichier)` ; à terme, réenregistrer le gabarit du Kit en 2027 (feu vert de Jordan)
+  - PIÈGE BLOQUANT : un script lancé SANS NEVER_INTERACT a ouvert la fenêtre « Problèmes avec des liens » et figé InDesign → UN SEUL lanceur qui coupe l'interaction avant TOUT script et la rétablit dans un finally ; à l'ouverture, liens périmés mis à jour, liens manquants listés dans le rapport et en orange ; délai max côté lanceur (InDesign muet → abandon + message au graphiste)
+  - légendes calées en bas de page AVANT de placer la maquette (sinon débordement sur le pied de page)
+  - COMPARAISON au BAT validé (Quentin, Z:\G\GDS\SARZEAU, 7 p.) — retours de Jordan :
+    - UNE ENSEIGNE = UN NUMÉRO = UNE LIGNE (logo + lettres + ligne ensemble : « PVC Blanc - Épaisseur 19 mm - Non lumineuses - Face adhésivée - Adhésif occultant sur la face des lettres - 2850x270 mm - Hauteur des lettres 110 mm - Mat - Sur entretoises ») ; une sous-ligne seulement quand le matériau change (« Panneau - Plexi transparent 3 mm - … ») sous le MÊME numéro. J'avais éclaté en 4 numéros en suivant le devis : faux.
+    - même enseigne sur les deux rues = le même n°1 sur chaque page, sans « x 2 »
+    - légende courte : Type - Matière - Finition - Découpe - Dimensions - Pose ; le BAT suit la maquette (drapeau « lumineux » comme la maquette, alors que le devis dit non lumineux)
+    - zones claires de la vitrine sur la maquette = adhésifs dépolis NEUFS (n°5 découpe à la forme, n°6 découpe droite, 1660 x 700, pose ext., sans lamination), pas un « dépoli existant » ; un élément sans fichier de FAB reste un élément
+    - cadre B2 de la vitrine = adhésif occultant 900x1200 (n°3) + porte-affiche B1 suspendu, « visuel à venir », pose intérieure (n°4)
+    - vitrophanies de porte et ultra-transparent : pose EXTÉRIEURE ; 8b = dimensions de chaque pièce
+    - réseau franchisé (GDS) : page « Kit horaire » (adhésif de porte seul, note bleue « FRANCHISÉ : merci de vérifier nom de l'agence, horaires, téléphone / lien URL »)
+    - drapeau lumineux → mention « arrivée électrique » gardée sur la page après
+    - nom du dossier : nom complet (« Générale des Services - Sarzeau ») ou court, les deux conviennent ; légendes : libres tant qu'elles respectent nos process
+    - à NE PAS apprendre (erreurs du BAT réel) : page « Détails techniques » avec d'anciennes cotes (3180 x 280, caisson 500x500) ; 9a/9b sur la page kit au lieu de 8a/8b
+  - DÉCISIONS de Jordan (18/11) :
+    - UNE PAGE PAR ZONE (avant / après / sans déformation), confirmé
+    - kit horaire : TOUJOURS une demande au client de vérifier le kit, OU de nous communiquer les infos (nom d'agence, horaires, téléphone, URL du QR) qu'on n'a parfois pas encore
+    - écarts devis / maquette / notes : QUESTION POSÉE EN AMONT dans le logiciel (changement demandé par le client, appel, mail…), jamais en orange dans le BAT
+    - VERSIONS DE BAT : un dossier passe par V1, V2… au fil des retours client → UI à penser « Quel dossier on gère ? » ; option « BAT suivant » / « Passer ce BAT en Vx » ; version dans le nom du fichier ; garder les X versions dans le logiciel sans archiver tout de suite, mais ne pas stocker le lourd (garder au besoin le seul plan/script qui permet de regénérer)
+    - ne pas regénérer GDS Sarzeau (« trop simple ») : le prochain test se fait sur un dossier jamais vu
+    - RÈGLES PAR NIVEAU : chaque graphiste ajoute des règles à ses dossiers, et des règles PAR FRANCHISE (« pour GDS je mets TOUJOURS cette mention », « je fais TOUJOURS attention à ça », « je ne mets JAMAIS cette info pour GDS »)
+    - QUESTIONS DE L'IA : propres, avec une RÉPONSE PRÉ-REMPLIE (proposition + source : devis / maquette / note) pour valider en un clic
+    - BAT MISTER ENSEIGNES : même outil, gabarit BAT_MR, en général plus simple (voir test 6)
+  - CADRAGE validé par Jordan (18/11) :
+    - règle PERSONNELLE = sur les dossiers de son auteur seulement, avec un bouton « Proposer aux autres » (chacun choisit de l'adopter) ;
+      règle de FRANCHISE = tous les dossiers de cette franchise, quel que soit le graphiste
+    - VérifIzy et BATizy : bases de règles SÉPARÉES ; BATizy peut LIRE les règles VérifIzy comme « remarques », sans jamais les modifier
+    - apprentissage : comparer le BAT GÉNÉRÉ au BAT V1 ENVOYÉ par le graphiste (c'est là qu'il corrige l'IA) ; le passage en V2+ = demande du client,
+      avec un champ « La demande du client » (pas une source de règles)
+    - fin de génération, 3 boutons : « Valider le BAT tel quel » / « Demander des modifications » (le graphiste écrit, l'IA corrige) /
+      « Validé mais BAT modifié manuellement » (GraphiDesk relit le BAT final du dossier, ou le PDF joint, et en tire des propositions de règles)
+    - BATizy se lance au DÉPART du projet, après maquette à plat + montage : JAMAIS de FAB disponible → ne jamais s'appuyer dessus
+    - notes FreshProcess : API demandée depuis 1 mois sans retour → copier-coller OBLIGATOIRE, ou bouton « Aucune note FP »
+    - périmètre : BAT CLIENT seulement pour l'instant (BAT mairie, BAT provisoire : plus tard)
+    - InDesign 2027 obligatoire sur tous les postes → gabarit BAT du Kit à réenregistrer en 2027
+  - Test 8 (Centre Services Beauvais CO2607-5511, 18/11) : questions + pré-réponses AVANT génération (format du logiciel), plan séparé
+    du moteur (donnees.js = le « contrat » que l'IA produira). 7 p. Retours Jordan : « rien à redire c'est top », 2 numéros mal placés.
+    Comparaison au BAT réel (Z:\C\CENTRE SERVICES\BEAUVAIS, 5 p., 28/08) :
+    - numéros dans l'ordre de LECTURE de la façade (gauche → droite : drapeau 1, bandeau 2, porte 3, vitrine 4, interpompier 5) ; moi j'avais mis le bandeau en 1
+    - bandeau CS = « Caisson - Simple-face - 4480 x 660 mm - En plusieurs parties - Épaisseur 40 mm - Non lumineux - Laqué RAL 7016 - Mat + Lettres reliefs … » (épaisseur 40 mm tirée de la fiche franchiseur, que j'avais ratée)
+    - un seul page « détails » (lettres + drapeau + panneau ensemble), pas 3
+    - kit de la porte : zoom à côté de la maquette + « Attente information mail + numéro de téléphone » en bleu quand la maquette porte des 00 00…
+    - réponses de cadrage : mairie JAMAIS connue en V1 (on suit la maquette) ; CS : horaires sur le QR code, jamais imprimés ; jamais d'adresse au BAT ;
+      pas de mention de dépose (page 1 le couvre) ; « succursale » → la mention « Entreprise indépendante & franchisée » de la maquette est un exemple à corriger
+      dans la MAQUETTE (BATizy doit alerter le graphiste AVANT de générer, il ne retouche pas l'image)
+  - Test 9 (Meilleurtaux Vichy CO2610-5843, 18/11) — réponses de Jordan devenues règles :
+    - 95 % des dossiers = « AVANT VISITE TECHNIQUE » : case « Dimensions provisoires » cochée en page 1 ET, sous les légendes,
+      « Toutes les dimensions sont provisoires en attente de la visite technique »
+    - ce qui est écrit dans les notes FP a été validé avec le client (Caroline fait le point) → la note l'emporte
+    - charte technique présente dans la maquette (fiche du drapeau) → on part dessus
+    - vitrophanie / adhésif vitrine : pose EXTÉRIEURE par défaut (l'intérieur coûte plus cher), sauf mention contraire
+    - élément du devis sans visuel sur la maquette → retiré du BAT
+    - dépose au devis : peut être indiquée ; on ne garantit pas l'état de la façade sous l'ancienne enseigne (déjà en page 1)
+    Comparaison au BAT réel (Caroline, Z:\M\MEILLEURTAUX\VICHY, 10/11, 6 p.) :
+    - texte/logo BLANC sur vitrine = « Adhésif - Teinté masse blanc - Mat - Découpe à la forme » (pas un occultant imprimé) ; idem kit horaires
+    - vitrophanie : UN NUMÉRO PAR VITRE (5 à 10), « (en attente de dimension) » quand la VT manque — pas une ligne globale en mètres linéaires
+    - dimension provisoire indiquée DANS la légende (« 2056 x 200 mm (dimension provisoire) »), en plus de la case page 1
+    - drapeau LUMINEUX (devis) : la note « on avait fait un similaire (en non lumineux) » désignait le dossier de RÉFÉRENCE technique, pas la version
+      → j'ai mal interprété ; une note qui cite un autre dossier = référence, pas décision
+    - tranches des lettres RAL 9011 (repris du devis concurrent) ; « Éclairage face avant », « Boîtiers 30 mm », « Sur lisses RAL 9011 »
+    - kit : « En attente des infos horaires, tel, QR code » en bleu + ZOOM du kit en vignette sur la page « sans déformation »
+    - numéros : enseigne principale en 1, drapeau 2, puis adhésifs (l'ordre de lecture strict n'est pas une règle absolue)
+    - pages « Zoom » (une par élément technique) + mention colle renforcée en extérieur (décollement non garanti) sous la fiche du drapeau
+    - RETOURS DE JORDAN sur mon BAT Vichy (ne rien corriger, à appliquer au prochain) :
+      - j'ai OUBLIÉ LE ZOOM DU KIT HORAIRES : tout kit horaires / kit porte a sa vignette « Zoom kit horaires » sur la page sans déformation
+      - fiches techniques (drapeau, enseigne) TROP PETITES : j'en avais mis deux côte à côte sur une page → illisible.
+        Règle : UNE page « Zoom » PAR fiche technique, la fiche à la plus grande taille possible ; jamais deux fiches réduites sur la même page
+        si leur texte devient illisible (vérifier la taille du plus petit texte une fois placé). La page « détails » unique de Beauvais
+        n'est valable que si tout reste lisible.
+      - mesures sur le BAT de Caroline (PDF) : légendes 12 pt ; page Zoom enseigne = cotes à ~10 pt ; page Zoom drapeau = textes de la fiche
+        à 6,6–7,8 pt (le minimum acceptable) ; pages Zoom SANS légende (titre « ZOOM ») ; vignette du kit en haut à droite de la page
+        sans déformation avec le titre « ZOOM KIT HORAIRES ». → seuil à contrôler après placement : plus petit texte de la fiche ≥ 6,5 pt.
+  - PLANTAGES InDesign 2027 (18/11, 5 fois) — CAUSE TROUVÉE : `Link.update()` sur le TEXTE LIÉ du nom de dossier (page 1 → en-tête) plante dans
+    « GENERIC PAGE ITEM.RPLN » (0xc0000005, journal Windows). Solution : couper le lien (`unlink`) à la création et écrire l'en-tête soi-même ; ne JAMAIS update() un texte lié.
+  - ARCHITECTURE ANTI-PLANTAGE (superviseur.ps1 + sentinelle.ps1 + moteur.jsx, scratchpad beauvais) — à reprendre telle quelle dans GraphiDesk :
+    - génération en ÉTAPES courtes (créer / une page / finir), chaque étape = un DoScript qui enregistre à la fin dans un fichier « _encours » renommé à la fin
+    - journal ligne à ligne (dernière ligne = étape fautive) ; sentinelle = processus séparé qui ferme InDesign + « Adobe Crash Processor » (le rapport d'erreur qui garde
+      InDesign figé) dès qu'il apparaît, ou si le journal se tait 90 s ; le DoScript bloqué échoue alors et l'étape est refaite
+    - après plantage : document récupéré fermé sans enregistrer, verrou .idlk supprimé ; 2e plantage sur une page → mode dégradé (« visuel à placer à la main ») ; 4 relances max
+    - jamais si InDesign a un document à quelqu'un d'autre (sauf « Sans titre-N » vierge qu'InDesign ouvre seul au lancement par COM)
+    - la VT sert à voir si elle est REMPLIE (cotes, photos, réponses) ; sa page « Projection projet client » (légendes du graphiste) n'est
+      JAMAIS une source pour le BAT (test 8 Beauvais : je l'avais lue avant la consigne, déclaré à Jordan)
 - Architecture visée : l'IA produit le PLAN (éléments, légendes, positions, questions) ; le script, testé sur un banc de vrais dossiers, le met en page.
   Apprentissage comme VérifIzy : à la validation, comparer la proposition BATizy au BAT final du graphiste → propositions de règles → Jordan valide. Une seule base de règles (la « bible ») pour VérifIzy et BATizy.
 
@@ -871,3 +958,268 @@ entre les rainures (invisibles), jamais dans le vide ; PDP = fichier à part, vu
       un par PIED (bout de trait du bas) + un d'ÉQUILIBRE (meilleur appui : longueur − écart au centre) ; jamais de boucle
       ouverte ni de rainure coupée (test monotone, Placer = Finaliser) ; grandes surfaces = ANGLES de la forme d'abord
       (contour extérieur, > 35°), puis compléments ≤ 30 cm. Mesure Services : 15/17 à ≤ 4,4 mm de la main.
+- [x] 17/11 : v1.18.4 validée en réunion avec Léa.
+- [ ] Test sur le PC de Léa : récupère-t-elle le « reste de la FAB » (l'atelier place lui-même les entretoises selon ses besoins) ? Puis évolutions.
+
+## BATizy — interface (18/11/2026, LOCAL, rien de poussé)
+Demande de Jordan : espace « Automatisation » entre Gestion de projet et Mes outils (VérifIzy + BATizy ; FabRik reste dans Mes outils),
+BATizy de la même famille que VérifIzy mais d'une autre couleur (ne pas confondre), parcours utilisateur exemplaire. Jordan juge la DA sur captures.
+- [x] Sidebar : groupe « Automatisation » (VérifIzy, BATizy « Bêta ») ; VérifIzy retiré de « Mes outils » ; groupe ouvert par défaut
+- [x] Route /batizy (admin seulement tant que c'est en test)
+- [x] Thème BATizy = thème VérifIzy + accent sarcelle ; logo losange + page de BAT
+- [x] Écrans (données de démo des tests, pas d'IA) : accueil « Quel dossier on gère ? » → préparation (sources, notes FP obligatoires ou « Aucune note FP ») →
+      lecture → questions (réponses pré-remplies + source, éléments numérotés, alerte « maquette à corriger ») → génération (étapes + relances) →
+      résultat (aperçu, Ouvrir dans InDesign, 3 boutons de validation) → versions (V1, V2…, « La demande du client », « Passer en V2 »)
+- [x] Vérif : build TypeScript (tsc OK) ; interface validée par Jordan pour la bêta (18/11), « reste à voir si tout fonctionne »
+- [x] Supabase (18/11, accord de Jordan) : tables batizy_bat / batizy_usage / batizy_regles (+ 13 règles de départ), fonction `batizy`
+      (secret ANTHROPIC_API_KEY_BATIZY, clé dédiée « graphidesk-batizy ») — migration 20261118000000_batizy.sql appliquée par `supabase db query --remote --yes`
+      (les migrations ne sont PAS suivies côté distant : jamais de `db push`)
+- [x] GraphiDesk local : src-tauri/src/batizy.rs (batizy_generer / batizy_suivi / batizy_ouvrir), assets/batizy (superviseur, sentinelle,
+      fenêtres, moteur ; -NbPages, coordonnées en %), src/lib/batizy/moteur.ts (boucle d'outils VérifIzy + PSD via ag-psd, devis Dolibarr,
+      plan → donnees.js), page BATizy branchée (dossier → sources → lecture IA → questions → plan → InDesign → validation → versions),
+      espace admin (stats + validation des règles). tsc + cargo check OK ; chaîne InDesign testée sur un plan au format IA (Vichy, 5 p., 0 relance)
+- [x] Retours de Jordan (18/11) : « Mes dossiers en cours » sur l'accueil (mêmes chemins mémorisés que VérifIzy) + Parcourir ;
+      PSD lourds : aperçu lu par Rust dans l'image fusionnée du PSD/PSB, d'un seul bloc (97 Mo → 5 s ; ligne à ligne sur le serveur = 44 s) ;
+      nom du BAT comme un graphiste (BAT_<DOSSIER>_<CO>.indd, _V2…), sans « BATIZY » ; JAMAIS d'écrasement (nom libre _2, _3 + arrêt du
+      superviseur si le fichier apparaît) ; nettoyage des verrous .idlk limité au fichier « _encours » de BATizy (jamais celui d'un collègue)
+- [x] 1er test réel de Jordan (Vichy, 18/11) → corrections :
+      BLOCAGE « Invalid signature in thinking block … tools list differs » : la liste d'outils doit être IDENTIQUE à chaque appel d'une
+      conversation (la réflexion est liée aux outils) → tous les outils finaux toujours envoyés ; repli sans réflexion si 400 « signature » ;
+      FabRik dans « Automatisation » ; case « Pas de VT sur ce dossier » ; chaque tâche horodatée (+ « L'IA analyse… » entre deux lectures)
+      et chronologie gardée en base (batizy_bat.conversation) pour savoir où passe le temps ; alertes tranchées une par une ;
+      texte libre sous chaque question ; question = titre + résumé d'une phrase + « Dans le détail » ; 5 questions au plus ;
+      nom du dossier = « CLIENT - VILLE » (ou nom GraphiDesk), plus « BATIZY - … »
+- [x] 2e test (Vichy) : mise en page arrêtée « code 1 » → Tauri donne le dossier des ressources en « \?\C:\… » et PowerShell n'en tire pas
+      le dossier du script (Join-Path null) → préfixe retiré côté Rust + $PSScriptRoot ; « Relancer la mise en page » sans rappeler l'IA
+      (aussi en rouvrant un BAT dont le plan est fait) ; chargement visible pendant le parcours du dossier ; « Ce que je vais mettre dans
+      le BAT » suit les choix (chaque option donne les légendes qu'elle change)
+- [x] Travail en ARRIÈRE-PLAN comme VérifIzy : BATizy reste monté (MainLayout) ; un seul travail à la fois (lecture, plan, mise en
+      page, apprentissage) ; retour à l'accueil ou ailleurs dans GraphiDesk à tout moment, notification quand c'est prêt, bouton du
+      travail en cours dans l'en-tête ; conversation perdue (redémarrage) → plan refait en repartant du dossier + questions/réponses ;
+      archiver / supprimer un BAT (toutes ses versions, jamais les fichiers du serveur), « Voir les archivés » (colonne archive ajoutée)
+- [x] 3e test (Vichy) : BAT GÉNÉRÉ à 14h05 mais affiché « arrêtée (code 0) » → compte rendu PowerShell écrit dans la page de code
+      de la console (« TERMINÉ » illisible) → [Console]::OutputEncoding UTF-8 dans le superviseur + détection tolérante ; un « Relancer »
+      avait lancé un doublon _2 (arrêté, nettoyé). « Mes règles » pour tous : « Juste pour moi » (active de suite, ses dossiers) ou
+      « Pour tout le monde » (proposée, validée par Jordan), tous les dossiers ou une franchise ; gabarit : bouton Parcourir
+- [x] Comparaison BAT BATizy Vichy / BAT de Caroline (18/11) → consignes IA : AUCUN maximum de questions (toutes celles qui changent le
+      BAT, jamais deviner) ; un numéro par vitre ; pages Zoom SANS légende, numéro à côté de l'objet (jamais sur une cote) ; zoom d'un
+      élément de façade = zone de la MAQUETTE (le fichier source du kit est blanc sur transparent : invisible) ; légendes courtes, pas de
+      « (dimension provisoire) » par ligne (mention unique ; une enseigne dessinée par nous garde ses cotes) ; page 1 : retrait/livraison
+      seulement si le devis le dit ; commercial lu dès la lecture. Moteur : zooms sans légende, maquette jusqu'à 188 mm de haut, tri
+      naturel des numéros, aperçus JPEG de chaque page (vignettes réelles). UI : surbrillance / appui visibles partout, « Ouverture… »,
+      bandeau « BAT validé ».
+- [ ] Test réel par Jordan sur le PC (lecture IA de bout en bout, coût réel par BAT)
+- [ ] (était) Brancher le vrai moteur : plan produit par l'IA (format donnees.js) → superviseur InDesign par étapes (Rust/PowerShell, voir architecture anti-plantage)
+- [ ] Espace admin BATizy (comme VérifIzy) : STATISTIQUES pour Jordan (BAT générés, validés tels quels / modifiés / corrigés, temps gagné, relances InDesign),
+      VALIDATION des règles proposées (retouches des graphistes, règles perso « Proposer aux autres », règles de franchise), historique
+- [ ] Règles par niveau (perso / franchise / générales) + questions pré-remplies à partir des règles
+- [ ] Versions en base (V1, V2…, « La demande du client »), sans stocker le lourd (plan + script seulement)
+
+### BATizy — retours du 18/11 soir
+- [x] Coût : la conversation n'était PAS mise en cache (seul le système l'était) → ~35 k tokens refacturés plein tarif à chaque outil (1,40 $/BAT). Repère de cache sur le dernier bloc de chaque tour (`avecCache`). À mesurer sur le prochain BAT.
+- [x] Vignettes cliquables → visionneuse plein écran (← → / Échap / bande de miniatures), export JPEG 110 ppp.
+- [x] Vitrophanie : 1 vitrine = 1 numéro = 1 ligne (2 si 2 matières), pas de détail par motif.
+- [x] Zoom : toujours depuis la maquette (liée : la MAJ du fichier met à jour le BAT).
+- [x] Mesure du cache (Vichy V1 app) : lecture 0,39 $ (au lieu de ~1,10 $), plan 0,29 $ car cache 5 min expiré pendant les réponses (8 min) → cache 1 h. Total 0,67 $.
+- [x] Zoom : zone serrée (élément ≥ 80 % de la zone) ; numéro forcé dans la marge à gauche du visuel (moteur).
+- [x] « Générer le PDF client » : pdf.ps1 (préréglage temporaire 150 ppp, supprimé après ; doc déjà ouvert = exporté tel quel sans l'enregistrer), commande batizy_pdf, nom libre. Testé sur Vichy : 7 pages, 1,5 Mo, 13 s.
+- [ ] Vichy : « vitrophanie de confidentialité » reprise du devis sans question → attendre ce que Jordan reproche (terme ? vitres 7-8 ?).
+- [x] Lot 18/11 fin d'après-midi : modif = 0,13 $ + 92 s InDesign (pas de relecture du dossier).
+- [x] « ANCIEN BAT » : corrections avant envoi = même version (nom inchangé), l'ancien .indd + .pdf rangés dans ANCIEN BAT (horodaté si collision) ; V2 → BAT de la V1 rangé. Ouvert/verrouillé → nom libre _2 + nom final relu dans « TERMINÉ : ». Testé sur fichiers factices.
+- [x] PDF client : préréglage [Qualité supérieure] (300 ppp), réglages d'export d'InDesign restaurés après (testé), plus d'ouverture auto (Illustrator), taille affichée, > 20 Mo → Réduire (150 ppp) / Laisser. Vichy : HD 3,7 Mo vs 1,2 Mo.
+- [x] « Prochain BAT (Vn+1) » sur la carte d'accueil (BAT validé) avec la demande du client.
+- [x] Consigne IA : terme du devis hors de notre format → jamais recopié, matière réelle ou question.
+- [ ] Piste : modifier l'INDD existant page par page (garde les retouches manuelles) au lieu de tout refaire.
+- [x] Accueil : pastille « Validé » masquée sur la carte (confusion avec validé client) ; toute la carte ouvre la fiche.
+- [x] Prochain BAT : pièces jointes (fichiers ou dossier) ; hors dossier client → copiées dans « RETOUR CLIENT Vn » (nom libre), citées dans la demande. Test Rust joindre_pieces OK.
+- [x] Vérifié sur Y: : le PDF regénéré a bien rangé l'ancien _2.pdf (BD 1,25 Mo) dans ANCIEN BAT, nouveau _2.pdf HD 3,9 Mo.
+- [x] Test V2 Vichy (fausse VT + demande piégée) : 3 pièges repérés en questions ; V1 (_2) rangée dans ANCIEN BAT ; RETOUR CLIENT V2 créé ; _V2.indd ; cotes VT, kit 260x468, drapeau non lumineux, plus de « provisoires », DÉFINITIVES coché, pas d'interpompier ni de ligne caisson.
+- [x] FAUSSE ALERTE (c'était la demande de modif V1 de Jordan : teinté masse blanc) — consignes gardées quand même (génériques) : vitrophanie réécrite en « Teinté masse blanc - Découpe à la forme » (matière devinée d'après l'élément 5, effet de ma règle « terme du devis ») et 5 fusionné en une ligne. Consignes : matière lue dans un document sinon question, jamais déduite d'un autre élément ; en V2 tout ce que la demande ne touche pas reste mot pour mot.
+- [ ] Date page 1 sans espaces (« 18novembre202615:45 ») : vient du gabarit ? à comparer avec un BAT fait à la main.
+- [x] Date page 1 sans espaces : variable « Date de modification » du gabarit (Raleway_L.E. Light) → espaces normales et insécables invisibles ; quart de cadratin U+2005 OK (testé sur copie, export PDF). Corrigé dans moteur.jsx (étape creer), gabarit du Kit NON modifié.
+- [x] Archiver un BAT relié à un de « Mes dossiers » : « Archiver seulement » ou « Archiver et passer en <statut> » (STATUTS de constants.ts, update dossiers + updated_by).
+- [x] « Mes dossiers » : 200 chargés pour la recherche, 9 affichés sans recherche, serveur fouillé d'office pour les 9 seulement (les autres au clic).
+- [x] Test BONAPARTE ROUEN (dossier neuf) : 5 questions pertinentes ; écarts avec le BAT de Caroline : cotes provisoires des panneaux absentes (devis 900x1150 / 1000x1940), vitrine 1000x600 (devis) au lieu de 1040x1700 (notes FP), A4 paysage (pré-rempli maquette) vs verticaux (devis + Caroline), fixation entretoises vs mastic-colle (devis ambigu), n°3 mal placé (sur la porte cochère), panneau + lettres en 1 numéro (Caroline : 2). Consignes ajoutées : cotes provisoires toujours écrites, devis ambigu = question.
+- [x] Décidé (Jordan 18/11) : on garde « ANCIEN BAT ». Porte-affiches paysage = choix de Jordan pour tester vite (pas une erreur de l'IA).
+- [x] Décidé : panneau + lettres = UNE ligne bien décrite (+ zooms). Ni l'un ni l'autre n'est une erreur.
+- [x] Zooms et page sans déformation : zone resserrée sur le DESSIN réel (pixels non blancs, pdf.js) avant la mise en page (resserrerZones + boiteDessin), numéros recalculés. Bonaparte : zoom lettrage occupait 58 % x 46 % de sa zone, page vue 90 % x 79 %.
+- [x] Page sans déformation : interligne des légendes 1 → 0,6 mm, haut 26 → 23 mm, marge au-dessus des légendes 4 → 2,5 mm (~ +7 mm de maquette).
+- [ ] Coordonnées des numéros parfois en % de PAGE au lieu de % de ZONE (zoom Bonaparte) et n°3 mal placé : surveiller.
+
+### BATizy — test « dossier A à Z » Camif Lourdes (23-24/11, copies dans Y:\JORDAN\TEST\AUTO_CAMIF_LOURDES)
+- [x] Maquette 1:10 (.ai), BAT 8 pages, mise en situation validée par Jordan, PDF exporté (préréglage HD, pdf.ps1).
+- [x] Mise en situation : simulateur 3D calé sur un élément aux dimensions connues (bandeau du devis) → rendus détourés (fond noir/blanc)
+      → PSD monté par Photoshop, chaque rendu en objet dynamique LIÉ (dossier calques/) ; modif maquette = nouveau rendu + « Mettre à jour
+      les contenus modifiés », les retouches du graphiste restent. Photoshop refuse toute perspective (distorsion) par script sur un objet dynamique.
+- [ ] À DÉCIDER plus tard (question de Jordan 24/11) : dans le logiciel, l'IA se met en pause pendant les retouches du graphiste
+      (mise en situation, puis reprise pour le BAT), ou elle fait tout et le graphiste retouche après ?
+- [x] Page « Mise en situation : sans déformation » = TOUTE la devanture + TOUS les numéros + toutes les légendes (Jordan 24/11) ;
+      les autres pages techniques = zooms (titre « Zoom… », sans légendes).
+- [x] moteur.jsx (local) : numéros des pages Zoom plus jamais empilés au même endroit (côte à côte au-dessus du visuel,
+      ou au-dessus de chaque visuel quand la marge est occupée par le visuel précédent). Titres de zoom courts (bandeau limité).
+- [x] PDF refusé par le dépôt BAT FreshProcess (« Fichiers invalides ») : le préréglage [Qualité supérieure] fait un PDF BALISÉ → flux d'objets
+      et xref en flux (PDF 1.5) sous un en-tête PDF 1.4. pdf.ps1 (local) exporte maintenant via une copie temporaire du préréglage SANS balisage
+      (= structure des BAT faits à la main). Vérifié sur les 3 PDF Lourdes ; aucun préréglage temporaire laissé dans InDesign.
+- [x] (clos 24/11) Liserés blancs en quadrillage vus par Jordan dans le PDF : absents du fichier (PyMuPDF + Chrome/PDFium propres),
+      pas liés à la transparence (pages sans transparence touchées) ; écart constant ~360 px écran → tuiles d'affichage
+      de sa visionneuse. Confirmé par Jordan : absents dans le navigateur et dans Acrobat, seul l'aperçu de la plateforme d'envoi les montre → rien à corriger.
+- [ ] Suite du test : BAT VT, BAT provisoire (tél. franchisé à faire valider), brouillon de mail au franchisé (BAT provisoire + BAT VT).
+
+## BATizy v2 — « Atelier dossier » piloté par MCP (24/11/2026, LOCAL, rien de poussé)
+Demande de Jordan : refaire TOTALEMENT l'interface BATizy pour traiter un dossier de A à Z en choisissant les étapes
+(analyse, maquette .ai, mise en situation, BAT, BAT VT, BAT provisoire, BAT mairie, mails, rangement ; FAB plus tard).
+Pour les tests : le « cerveau » = Claude Code via un serveur MCP local ; en prod : l'API Claude avec les MÊMES outils.
+Jordan : « fais TOUT solo », on regarde ensemble au prochain dossier ce qui manque. Prévoir le dépôt de photos
+(stockées sur le PC de l'utilisateur, jamais sur notre serveur) transmises à Claude via MCP (comme les tâches FP).
+
+Architecture :
+- État partagé LOCAL : `Documents\GraphiDesk\batizy\<id-dossier>\` (session.json = étapes, statuts, questions, validations,
+  fichiers produits ; photos\ = photos déposées). L'UI (Tauri) et le MCP lisent/écrivent ces fichiers ; rien sur Supabase/Z: pour les tests.
+- Serveur MCP `tools/batizy-mcp/` (Node, stdio, SDK officiel) : outils de session (lister/ouvrir dossier, lire état, mettre à jour
+  une étape, poser une question, attendre la validation de Jordan, lire les photos déposées en IMAGES) + outils d'action
+  (lecture dossier/eml/devis, scripts Illustrator/Photoshop/InDesign, rendu de page en image, export PDF contrôlé, liens).
+- UI GraphiDesk (page BATizy refaite, admin seulement) : choix du dossier, choix des étapes, suivi en direct, aperçus,
+  questions/réponses, validation/correction par étape, dépôt de photos.
+- Règles : skill `dossier-auto-bat` (deviendra les consignes de l'API).
+
+Étapes :
+- [x] Explorer l'existant (aucun dépôt de photo FP dans GraphiDesk : le dépôt de photos est donc NOUVEAU, à valider avec Jordan)
+- [x] Format session.json + dossier local (spécifié dans tools/batizy-mcp/README.md : un seul écrivain par fichier)
+- [x] Serveur MCP (13 outils : session, attente avec photos en images, lecture dossier/eml, aperçus, scripts Adobe, BAT, PDF contrôlé, liens) ; 3 tests Node OK (client MCP officiel) ; .mcp.json
+- [x] Commandes Tauri `atelier.rs` (lister, créer, lire, entrée, déposer photo, image locale limitée au dossier BATizy) ; test Rust OK
+- [x] UI `pages/BatizyAtelier.tsx` (montée à la place de BATizy, ancien BATizy accessible par un bouton) : accueil (dossier, étapes, consignes, dossiers confiés), dossier (étapes, aperçus, fichiers, valider/corriger + photos, questions, écrire à Claude). Vérifiée sur banc Vite avec faux Tauri (4 écrans capturés), tsc OK. À voir dans l'app au prochain test.
+- [x] Outils d'action MCP génériques (script Adobe avec garde-fous, BAT, PDF contrôlé, liens, aperçus) ; les scripts du test Lourdes restent dans le skill, adaptés à chaque dossier
+- [x] GraphiDesk Bêta : app de test séparée (tools/beta/construire-beta.ps1, raccourci Bureau « GraphiDesk Bêta »), à côté du vrai GraphiDesk, sans mise à jour auto
+- [ ] Premier vrai test : redémarrer Claude Code dans le dépôt GraphiDesk (connecteur batizy), confier un dossier dans l'app, le traiter de bout en bout
+
+## Camif Lourdes — BAT définitif après VT du franchisé (25/11/2026)
+Source : VT complétée (rangée dans Z:\C\CAMIF HABITAT\LOURDES\VT\, avec la nouvelle photo). Copie de travail : Y:\JORDAN\TEST\AUTO_CAMIF_LOURDES\VT_DEFINITIF\.
+- [x] Ranger la VT du client + la nouvelle photo sur le serveur (VT\)
+- [x] Maquette V9 aux cotes de la VT (logo décalé de 60 mm pour que le joint ne coupe pas le « c », choix de Jordan) : enseigne 1 3235 x 570 en 1620 + 1615 (joint au milieu du montant de 65 mm, PAS le F de 55), enseigne 2 995 x 575, vitrine 3125 x 1730, porte 860 x 1745 (kit remis en page), façade blanche + menuiseries RAL 7046, planche technique cotée
+- [x] Mise en situation sur la NOUVELLE photo (caméra calée sur un élément aux cotes VT, reprojection ~0 px), rendus, PSD à objets liés, façade blanche / menuiseries 7046 en calques modifiables
+- [x] ⏸ Validation de Jordan (maquette + mise en situation) — après 2 corrections : calage sur toute la hauteur (photo penchée), peinture en calques de réglage + masque
+- [x] BAT définitif (25/11, serveur, sauvegarde SERVEUR_AVANT_BAT_DEFINITIF_2026-11-25) + mention « peinture non réalisée par Les Enseignistes » p3 et p4 : sauvegarde serveur, garde « Définitives », mention provisoire retirée, légendes aux cotes VT, p2 avant = nouvelle photo, p3 après, planches 7-9, export, rangement serveur + liens
+
+## BATizy Atelier — temps de Claude par étape et statistiques (25/11/2026, demande de Jordan)
+Constat test n°2 (Lourdes) : temps RÉEL de Claude (hors attente de Jordan) mesurable depuis les journaux des tours (événements horodatés + outil BATizy portant l'étape). Prototype : scratchpad `temps_etapes.py`. Le champ `cout` des tours est CUMULÉ sur la session (total_cost_usd) : le vrai coût d'un tour = `model_usage_since_last_result[*].costUSD`.
+- [x] Rust `atelier_claude.rs` : en fin de tour, calculer et ranger dans le tour `duree_ms`, `cout_tour`, `etapes_ms` {étape: ms} et `correction` (tour déclenché par une correction) ; recalcul des anciens tours s'il manque
+- [x] Commande `atelier_statistiques` : par dossier (temps par étape, 1re version / corrections, nb d'allers-retours, total) + tous dossiers (moyenne, médiane, min, max par étape et par dossier)
+- [x] Interface : bloc « Temps de Claude » dans la colonne Livrables du dossier + bouton « Statistiques » dans la liste des dossiers
+- [x] Tests Rust sur un journal type ; Bêta reconstruite APRÈS le tour VT en cours (la reconstruction ferme la Bêta)
+Fait (25/11) : `atelier_temps.rs` (mesure + `atelier_temps` + `atelier_statistiques`, tests `dates_iso`, `mesure_d_un_tour`, `statistiques_copie` ignoré sur copie), bloc « Temps de Claude » et panneau « Statistiques » ; vérifié sur une copie de Lourdes (mêmes chiffres que le prototype) ; Bêta reconstruite. Reste : relire l'affichage avec Jordan.
+
+## BATizy Atelier ↔ Mes Dossiers ↔ VérifIzy (25/11/2026, demande de Jordan — PLAN À VALIDER)
+But : tout faire depuis GraphiDesk. Constat (exploration) : « Mes Dossiers » = table Supabase `dossiers` (une ligne = un dossier : statut, commentaires texte, bat_count, dernier_bat) ; aucun lien en base avec le chemin serveur ni le CO (chemin mémorisé en local : `verifizy_chemins_dossiers`) ; VérifIzy s'ouvre par `/verif-fab?dossier=<id>&nom=…` (écran Préparation). L'IA (MCP) n'a pas accès à Supabase : les écritures passent par l'interface (session de l'utilisateur, droits normaux).
+- [ ] A1. Nouveau dossier Atelier : lier à un dossier de « Mes Dossiers » (recherche par nom/CO/chemin) ou le créer ; `dossier_id` dans demande.json ; chemin mémorisé dans `verifizy_chemins_dossiers`
+- [ ] A2. Outil MCP `batizy_maj_dossier` : l'IA PROPOSE (statut, commentaire, BAT envoyé) → carte « Mettre à jour Mes Dossiers » dans la conversation [Appliquer] [Ignorer] → l'interface écrit dans Supabase (format des commentaires de BatCell : `[jj/mm/aaaa] …`)
+- [ ] A3. Événements : livrable validé → commentaire ; envoi FreshProcess → BAT envoyé (bat_count) + statut « Attente R. » proposé ; standby → « Stand-by » proposé
+- [ ] B1. Étape FAB (après les tests FAB) : bouton « Passer le dossier dans VérifIzy » → chemin mémorisé + `/verif-fab?dossier=…`
+- [ ] Tests : Rust/MCP + essai sur un dossier choisi par Jordan
+
+## DossIzy — point d'arrêt du 25/11/2026 au soir (reprise le 26/11)
+Fait aujourd'hui (local, Bêta, rien poussé) : BATizy → DossIzy (« l'IA » dans l'interface), 3 dossiers en parallèle (verrou Adobe partagé, attentes retirées des stats), temps par étape + Statistiques, Mes Dossiers (lien, commentaires style équipe, statut/BAT envoyé sur clic), VérifIzy (bouton), questions groupées (relance seulement avec toutes les réponses), avancement replié, textes FreshProcess en cartes, choix « étape suivante / standby », BAT définitif (VT obligatoire), retrait d'étape au survol, archivage léger + ménage disque + serveurs oubliés fermés, rangement serveur autorisé par la demande (dossier client seul), carte de fin (ranger / ajouter / archiver → accueil), nom « MISTER ENSEIGNES - … » / « FRANCHISE - VILLE » modifiable.
+Tests : n°2 Camif Lourdes (complet, supprimé de DossIzy ; le vrai est sur Z:) ; n°3 Mister Enseignes Antoine Le Bihan (BAT validé, rangé sur Z:).
+- [ ] Demain : nouveaux dossiers test (objectif 10) ; relire l'interface complète avec Jordan ; FAB + VérifIzy ; PDF < 5 Mo (textures en image)
+- [ ] Lourdes réel : attendre le franchiseur → BAT définitif au franchisé → BAT mairie → FAB
+
+## DossIzy — cycle de vie « Attente retour client » + poids sur le PC (26/11/2026, demande de Jordan — validé, fait dans la Bêta)
+Constat : on archive des dossiers qui reviendront (retour client → BAT V2). Pontchartrain = 140 Mo, dont 114 Mo de copie
+du dossier client (PSD de mise en situation 75 Mo) et 19 Mo d'aperçus PNG pleine taille.
+- [x] Liste de gauche : « À toi de jouer » / « Dossiers en cours » / « Attente retour client » / « Archivés »
+- [x] Message FreshProcess validé (BAT parti) → dossier en « Attente retour client » + Mes Dossiers « Attente R. » (remplace l'archivage)
+- [x] À ce passage : ménage local (copie du dossier client supprimée — tout est rangé sur Z: —, aperçus allégés) → quelques Mo
+- [x] Retour client : capture + demandes collées dans le dossier → « BAT V2 » : l'IA repart des fichiers rangés sur Z:, V2 sans écraser, re-range, nouveau texte FreshProcess
+- [x] Pendant le travail : aperçus gardés en HD (choix de Jordan) mais supprimés au fur et à mesure (consigne IA + ménage des aperçus non affichés à la mise en attente)
+- [x] « Archivés » = dossier fini (FAB faite), à la main
+- [ ] Plus tard : brancher la FAB sur les outils FabRik existants
+- Revue : tests Rust (ménage d'attente rangé / pas rangé ; entrée/sortie de l'attente) OK, TypeScript OK, Bêta reconstruite 26/11 10:42. Premier vrai passage : Pontchartrain.
+
+## DossIzy — accueil, capture FreshProcess, nouveau client (26/11/2026, demande de Jordan — fait dans la Bêta)
+- [x] « Rangement serveur » coché d'office dans « Nouveau dossier »
+- [x] Capture FreshProcess (glisser / Ctrl+V) : l'IA (CLI, Sonnet, Read + Glob en lecture seule sur Z:) lit client, ville, CO et trouve le dossier client → nom propre + chemin + modèle Mister Enseignes ; ~35 s, ~0,08 $
+- [x] Nouveau client : chemin à créer proposé, consigne à l'IA (travail depuis captures/photos, dossier créé au rangement) ; règle ajoutée au skill §9
+- [x] Accueil = tableau de bord (À toi de jouer / En cours / Attente retour client + « Nouveau dossier ») ; on y revient en rouvrant l'onglet, par le logo ou « Accueil »
+- [x] Antoine Le Bihan sorti des archives → passe en « Attente retour client » à l'ouverture de DossIzy
+- Revue : test réel de la commande Rust sur la capture Pontchartrain → Z:\T\Tartine et chocolat\PONTCHARTRAIN6 (34 s) ; tests Rust OK ; TypeScript OK ; Bêta reconstruite 26/11 11:59.
+
+## DossIzy — retours de Jordan sur l'accueil et « Nouveau dossier » (26/11/2026, après-midi — fait dans la Bêta)
+- [x] Tableau de bord refait : en-tête, 3 compteurs cliquables (À toi / DossIzy travaille / Attente client), tableau filtrable (onglets + recherche) : dossier + chemin, livrables en pastilles (x/y), où ça en est, qui a la main, activité
+- [x] « Pièces FreshProcess » : une seule zone qui prend TOUT (capture, .eml, PDF, photos) ; images → photos\, le reste → pieces\ de la session ; consigne IA (pièces = derniers échanges, copiées dans MAQUETTE\FP au rangement)
+- [x] Lecture rapide : mails lus en Rust, UN appel IA sans outils (Sonnet, effort bas, images réduites à 1568 px) puis recherche serveur par GraphiDesk : 3,9 s mesurées (au lieu de 2 min), ≈ 0,03 $
+- [x] Recherche serveur : client reconnu dans les deux sens (plus de « Boulanger » pour « Boulangerie Dupontel »), dossier d'année (CO26… → 2026), clients Mister Enseignes, nouvelle agence (client\VILLE à créer), nouveau client (initiale\CLIENT, ou n° suivant chez Mister) ; testé sur 6 cas réels de Z:
+- [x] Formulaire en sections numérotées + barre d'action en bas ; « Trouvé » / « À créer au rangement » ; autres dossiers possibles cliquables
+- [x] Antoine Le Bihan : en « Attente retour client »
+- Revue : aperçu visuel (vite + mockIPC) du tableau de bord et du formulaire, dépôt simulé de 3 pièces, console sans erreur ; tests Rust 8/8 + 2 tests réels ; TypeScript OK ; Bêta reconstruite 26/11 12:27.
+- [ ] Plus tard (API réelle) : faire baisser le coût d'un BAT (objectif : quelques $, pas 30-50 $) — FreshProcess ne fournit pas d'API
+
+## DossIzy — lecture complète, livrables auto, bandeau (26/11/2026, fin de matinée)
+- [x] dossier.py : mails en ENTIER, pièces jointes extraites ET lues (PDF, mails transférés, textes), PDF toutes pages, textes complets dans dossier_extrait\textes\ ; PDF sans texte signalés (scan à regarder) ; consigne « TOUT LIRE » (citer la source)
+- [x] Création en deux appels parallèles : nom + dossier serveur (≈ 5 s, 2 images + début des mails) ; livrables d'après devis (texte PDF via pdfjs) et tâches FP (≈ 10-40 s, n'empêche pas de lancer)
+- [x] Livrables détectés cochés d'office en bleu avec « Auto » et la raison ; une case touchée à la main ne bouge plus
+- [x] Bandeau : « Attente retour client » repliable (mémorisé) ; bouton « Ancien BATizy » retiré
+- Revue : dossier.py testé sur les pièces Nouvelle Attitude (0,4 s ; scan de 4 pages trouvé dans « Message from KM_C258 ») ; détection testée en réel (maquette + BAT + mise en situation) ; aperçu visuel des cases Auto ; tests Rust 8/8 ; TypeScript OK ; Bêta reconstruite dès que l'IA est libre.
+
+## DossIzy — retours client en V2 + « La suite » (26/11/2026, midi)
+- [x] Bug : dossier renvoyé tout seul en attente juste après un retour client → marqueur « repris » (Rust) : pas de retour en attente tant que le message FreshProcess de la nouvelle version n'est pas validé ; jamais avec une question ouverte ; carte de fin masquée si question ouverte ou action non lue
+- [x] Nouvelle version d'un livrable : outil MCP batizy_nouvelle_version (BAT, VT, provisoire, BAT définitif, mairie) → « BAT V2 » juste sous « BAT », rangement + message repassent à faire ; pas de V2 de maquette / mise en situation (inclus dans le BAT V2) ; consigne IA + skill
+- [x] Interface : versions en retrait sous leur livrable (panneau, liste, tableau de bord) ; temps de l'IA d'une V2 compté pour son livrable
+- [x] « La suite » : rangement serveur + message FreshProcess séparés des livrables (formulaire et panneau)
+- [x] Antoine Le Bihan : sorti de l'attente (« repris »), sa question sur le format attend la réponse de Jordan
+- Revue : tests Rust 8/8 (cycle complet avec « repris ») ; TypeScript OK ; aperçu visuel (BAT V2 sous BAT, « La suite ») ; Bêta reconstruite 26/11 12:54.
+- [ ] Coût : un tour de reprise sur un long dossier = 19 $ (380 000 jetons de contexte relus) → à traiter avec le budget API
+
+## DossIzy — à faire plus tard (demande de Jordan, 26/11/2026 — NE PAS faire tout de suite)
+- [x] (fait le 26/11 à 13 h 50 : consigne IA + skill §2) Cotes des maquettes / propositions : ajouter des lignes de rappel en POINTILLÉS qui descendent de la barre de cote jusqu'aux bords mesurés de l'élément (comme sur ses fichiers ; les barres verticales en bout de cote lui conviennent, pas besoin de flèches). Exemple : planche des 3 formats d'Antoine Le Bihan (150 x 100 mm). Ensuite : en faire une règle du skill dossier-auto-bat.
+
+## DossIzy — questions à choix + Camif reconstitué (26/11/2026, 13 h)
+- [x] Un choix (formats A/B/C…) = une QUESTION avec ses images (nouveau : images dans les questions) ; une question posée sur un livrable « à valider » le repasse « en cours » (plus de carte Valider/Corriger trompeuse) ; consigne IA
+- [x] Info introuvable → l'IA propose directement le WhatsApp au commercial (2-3 lignes, question fermée) + choix « Je demande au commercial »
+- [x] Camif Habitat Lourdes reconstitué dans DossIzy depuis le serveur (lecture seule) : 9 étapes validées avec fichiers du serveur et aperçus (BAT définitif, BAT V1, VT, provisoire, maquette V9), mails du 24/11, en « Attente retour client » ; tour d'import pour que l'IA ne se lance pas seule. Script : scratchpad reconstituer_camif.py (à transformer en fonction « Importer un dossier existant » si besoin)
+- [ ] Lier Camif Lourdes à Mes Dossiers (panneau de droite, « Lier ») : Jordan
+
+## DossIzy — relances + coût réel (26/11/2026, après-midi)
+- [x] Relances (Jordan) : 1re à J+5 jours ouvrés après l'envoi, 2e à J+10, puis tous les 5 j ouvrés ; appel CONSEILLÉ à partir de la 3e (jamais imposé) ; au moins 2 j ouvrés entre deux relances. Groupe et compteur « À relancer » (liste, tableau de bord, tri : appel conseillé puis le plus en retard), carte du dossier : date d'envoi, J+n, « Copier un texte de relance » (court), « Relance faite » (datée, notée au journal). Test Rust (cycle complet) + aperçu visuel ; Bêta 15:39.
+- [x] Coût réel vérifié : 25,80 $ (Antoine, V2 comprise), 21,99 $ (Nouvelle Attitude), 9,42 $ (Pontchartrain) — mon « 532 $ » additionnait des cumuls (leçon notée). Statistiques DossIzy justes.
+- [ ] Baisse du coût avant l'API : conversation neuve (résumé) à chaque tour au lieu de reprendre tout l'historique (68 M jetons relus sur Antoine), modèle moins cher pour les étapes simples, aperçus plus légers ; mesurer sur 2 dossiers
+- [ ] Retour client : glisser le mail .eml dans la conversation (lu entièrement, pièces jointes comprises)
+- [ ] FAB : seulement les cas déjà couverts par FabRik (adhésif, caisson, rétro, fonds perdus), pas d'automatisation générale
+- [ ] Plus tard : jours fériés dans le calcul des relances ; statuts Mes Dossiers « Mairie » / « Stand-by » exclus des relances
+
+## DossIzy — à faire plus tard (26/11/2026)
+- [ ] VérifIzy lancé depuis DossIzy en arrière-plan (carte d'avancement + résultat dans la conversation, puis correction par l'IA) — Jordan : « restons comme ça pour l'instant, on verra plus tard »
+
+## Liaisons entre onglets (26/11/2026) — fait, local
+- [x] `src/lib/liaisons.ts` : point commun = dossier « Mes Dossiers » (sinon chemin du dossier client) ; canal `annoncer`/`useLiaison` entre onglets
+- [x] DossIzy : ligne « Vérification VérifIzy » dans La suite dès que la FAB est au dossier (À faire / En cours / Tes réponses / À corriger / Conforme / Corrigé), carte de fin selon le verdict
+- [x] Archiver dans DossIzy archive la vérification VérifIzy, et inversement (ressortir reste local)
+- [ ] Prochaines liaisons possibles : Mes Dossiers ↔ DossIzy (archivage), autres onglets selon besoin
+
+## VérifIzy ↔ DossIzy (30/11/2026)
+- [x] Carte FAB à valider : « Envoyer à VérifIzy » / « Valider sans vérification » (ou « quand même ») / « Corriger »
+- [x] VérifIzy ouvert sur le dossier de la COMMANDE (parent du FAB_…) ; commandes verif_* en async (plus de gel) ; alerte > 400 fichiers
+- [x] Liaison VérifIzy → DossIzy : points ouverts du rapport sur la carte FAB + « Envoyer les corrections à DossIzy » (message pré-rempli)
+- [x] Bouton Supprimer (admin) dans VérifIzy — migration 20261130000000_verif_suppression.sql À APPLIQUER par Jordan (SQL Editor)
+
+## VérifIzy piloté depuis DossIzy (30/11/2026, validé et codé — alpha fermée : Bêta + admin, lib/alpha.ts)
+Principe : le moteur de VérifIzy ne bouge pas (page VerifFab, toujours montée) ; il publie son état dans un petit store partagé
+et accepte des commandes ; DossIzy affiche les MÊMES écrans (EcranAnalyse) dans la carte « Fichiers de FAB ».
+- [x] Store `verifizyDirect` : état publié par VerifFab (conversation, progression, occupé, questions, « déjà repéré », rapport) + actions (lancer, répondre, cibler)
+- [x] Lancement depuis DossIzy sans écran de préparation : dossier de la commande, annexes cochées par défaut, devis du dossier ou de Dolibarr, note client mémorisée
+      - pas de devis trouvé / > 400 fichiers → la question est posée dans DossIzy (continuer sans devis / ouvrir VérifIzy)
+- [x] Carte FAB : progression + « Déjà repéré » en direct + questions avec les mêmes boutons ; « Envoyer les corrections à DossIzy » dès les premiers points (sans attendre le rapport)
+- [x] Rapport fini : résumé + points dans la carte (déjà fait), lien « Voir le détail dans VérifIzy »
+- [x] Une vérification à la fois (moteur unique) : si VérifIzy est occupé sur un autre dossier, DossIzy le dit
+- [x] Aperçu mockIPC des états, puis Bêta ; VérifIzy (prod) ne change pas de comportement quand on l'utilise directement
+- [x] Preuve d'isolement : build publié (sans VITE_BETA) → 0 trace de DossIzy / du pilotage dans dist ; corbeille admin et correctifs VérifIzy présents
+- [ ] Test réel par Jordan dans la Bêta (lancement, questions, envoi des points)
+- [x] Boucle VérifIzy ↔ DossIzy : « Envoyer les points et mes réponses à DossIzy » (réponses présélectionnées incluses) → VérifIzy « en attente de DossIzy » (panneau replié) → FAB corrigée représentée → reprise automatique (réponses + retour de DossIzy + nouvel inventaire)
+- [x] Statut « Vérification VérifIzy » juste dès le lancement (état en direct, plus d'« À faire » pendant 1 min)
+- [ ] Test réel par Jordan (nouvelle vérification de bout en bout)
+
+## Street View dans DossIzy (alpha, 30/11/2026)
+- [x] Projet Google Cloud « graphidesk » : Street View Static (métadonnées) + Map Tiles ; clé locale `Documents\GraphiDesk\batizy\cles\google_maps.txt` ; plafonds Google 300 images/j et 3 000 tuiles/j
+- [x] `tools/batizy-mcp/outils/streetview.py` : chercher (adresse/GPS, `source=outdoor`), lieu/voisins (se déplacer), tour d'horizon (4 vues redressées), vue HD redressée (tuiles, zoom auto), années (grille 81 points ±40 m → toutes les dates, Google d'abord), comparer (même façade par date, ≤ 30 m) ; compteur mensuel 95 000 tuiles ; cache tuiles par session ; clé jamais dans une sortie
+- [x] `tools/batizy-mcp/streetview.mjs` : 5 outils MCP (lieu, tour, vue, annees, comparer) — testés hors serveur + essai de branchement sur copie (23 outils listés)
+- [x] Libellés GraphiDesk des 5 outils (`atelier_claude.rs`, test OK)
+- [x] DÉPLOYÉ le 30/11/2026 15:3x : 2 lignes dans server.mjs (import + enregistrerStreetView), Bêta reconstruite 15:25 (libellés), appel réel OK
+- [ ] Test Jordan sur un vrai dossier, SANS consigne dans le skill (voir si l'IA dit seule « pas de Street View ici »)

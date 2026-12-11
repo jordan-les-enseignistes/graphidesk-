@@ -4,6 +4,16 @@ use tauri::{
     tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState},
     Manager,
 };
+mod atelier;
+mod atelier_claude;
+mod atelier_temps;
+mod atelier_menage;
+mod atelier_pieces;
+mod atelier_consignes;
+mod atelier_outils;
+mod atelier_compte;
+mod atelier_poste;
+mod batizy;
 mod ressources;
 mod verif;
 
@@ -781,6 +791,64 @@ pub fn run() {
 
     builder
         .invoke_handler(tauri::generate_handler![
+            batizy::batizy_generer,
+            batizy::batizy_suivi,
+            batizy::batizy_ouvrir,
+            batizy::batizy_pdf,
+            batizy::batizy_joindre,
+            batizy::batizy_nom_libre,
+            batizy::batizy_apercu_psd,
+            batizy::batizy_dossier_apercu,
+            batizy::batizy_apercus,
+            atelier::atelier_lister,
+            atelier::atelier_creer,
+            atelier::atelier_lire,
+            atelier::atelier_entree,
+            atelier::atelier_deposer_photo,
+            atelier::atelier_image,
+            atelier_claude::atelier_claude_etat,
+            atelier_claude::atelier_claude_lancer,
+            atelier_claude::atelier_claude_arreter,
+            atelier_claude::atelier_claude_tic,
+            atelier_pieces::atelier_lire_pieces,
+            atelier_pieces::atelier_deposer_piece,
+            atelier::atelier_archiver,
+            atelier::atelier_attente_client,
+            atelier::atelier_lier,
+            atelier::atelier_renommer,
+            atelier::atelier_changer_chemin,
+            atelier::atelier_dossier_client,
+            atelier::atelier_dictee,
+            atelier::atelier_regles_verifizy,
+            atelier::atelier_vm_etat,
+            atelier::atelier_vm_basculer,
+            atelier_consignes::atelier_consignes_du_poste,
+            atelier_consignes::atelier_consignes_empreinte,
+            atelier_consignes::atelier_consignes_ecrire,
+            atelier_consignes::atelier_propositions_lire,
+            atelier_consignes::atelier_proposition_envoyee,
+            atelier_consignes::atelier_preferences_ecrire,
+            atelier_consignes::atelier_session_ecrire,
+            atelier_outils::atelier_outils_etat,
+            atelier_outils::atelier_outils_installer,
+            atelier_outils::atelier_outils_tester,
+            atelier_compte::atelier_compte_etat,
+            atelier_poste::atelier_poste_verifier,
+            atelier_compte::atelier_compte_connecter,
+            atelier_compte::atelier_compte_deconnecter,
+            atelier_compte::atelier_compte_jeton_ouvrir,
+            atelier_compte::atelier_compte_jeton_enregistrer,
+            atelier::atelier_relance,
+            atelier::atelier_refabrication,
+            atelier::atelier_refab_devis,
+            atelier::atelier_mairie,
+            atelier::atelier_autoriser_serveur,
+            atelier::atelier_serveur_autorise,
+            atelier_menage::atelier_place,
+            atelier::atelier_suivi_lire,
+            atelier::atelier_suivi_noter,
+            atelier_temps::atelier_temps,
+            atelier_temps::atelier_statistiques,
             verif::verif_lister_dossier,
             verif::verif_lire_fichier,
             verif::verif_lire_plage,

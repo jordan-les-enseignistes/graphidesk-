@@ -133,6 +133,31 @@ function canvasEnJpeg(canvas: HTMLCanvasElement): string {
 
 type ZonePct = { gauche: number; haut: number; largeur: number; hauteur: number };
 
+/**
+ * Boîte du DESSIN (pixels non blancs) dans une zone d'une page PDF / AI, en % de la page.
+ * Sert à BATizy pour cadrer un zoom au plus juste (l'IA estime la zone à l'œil, souvent trop large).
+ * null si illisible, vide, ou si le dessin remplit déjà la zone.
+ */
+export async function boiteDessin(dossier: string, relatif: string, numero: number, zone?: ZonePct): Promise<ZonePct | null> {
+  const source = await lirePdf(dossier, relatif);
+  if (!source) return null;
+  const z = zone ?? { gauche: 0, haut: 0, largeur: 100, hauteur: 100 };
+  const canvas = await avecDelai(rendreCanvas(source, numero, z, 700), source);
+  const { width: w, height: h } = canvas;
+  const px = canvas.getContext("2d")!.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (px[i] < 235 || px[i + 1] < 235 || px[i + 2] < 235) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+  if (x1 < 0) return null;
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 0.92 * w * h) return null;
+  const m = 0.02 * Math.max(w, h);   // petite marge autour du dessin
+  const gx = Math.max(0, x0 - m) / w, gy = Math.max(0, y0 - m) / h, dx = Math.min(w, x1 + 1 + m) / w, dy = Math.min(h, y1 + 1 + m) / h;
+  return { gauche: z.gauche + gx * z.largeur, haut: z.haut + gy * z.hauteur, largeur: (dx - gx) * z.largeur, hauteur: (dy - gy) * z.hauteur };
+}
+
 async function rendrePage(source: SourcePdf, numero: number, zone?: ZonePct): Promise<string> {
   return canvasEnJpeg(await avecDelai(rendreCanvas(source, numero, zone, COTE_MAX), source));
 }

@@ -59,8 +59,7 @@ fn parcourir(racine: &Path, dossier: &Path, profondeur: usize, sortie: &mut Vec<
 }
 
 /// Inventaire complet d'un dossier (sous-dossiers compris).
-#[tauri::command]
-pub fn verif_lister_dossier(chemin: String) -> Result<Vec<EntreeDossier>, String> {
+fn lister_dossier(chemin: String) -> Result<Vec<EntreeDossier>, String> {
     let racine = PathBuf::from(&chemin);
     if !racine.is_dir() {
         return Err(format!("Dossier introuvable : {}", chemin));
@@ -80,8 +79,7 @@ fn chemin_dans(dossier: &str, relatif: &str) -> Result<PathBuf, String> {
 }
 
 /// Contenu d'un fichier du dossier, en base64.
-#[tauri::command]
-pub fn verif_lire_fichier(dossier: String, relatif: String) -> Result<String, String> {
+fn lire_fichier(dossier: String, relatif: String) -> Result<String, String> {
     use base64::Engine;
     let chemin = chemin_dans(&dossier, &relatif)?;
     let meta = fs::metadata(&chemin).map_err(|e| format!("Fichier introuvable : {}", e))?;
@@ -115,8 +113,7 @@ pub struct Plage {
 }
 
 /// Une plage d'octets d'un fichier du dossier, et la taille totale du fichier.
-#[tauri::command]
-pub fn verif_lire_plage(dossier: String, relatif: String, debut: u64, fin: u64) -> Result<Plage, String> {
+fn lire_plage(dossier: String, relatif: String, debut: u64, fin: u64) -> Result<Plage, String> {
     use base64::Engine;
     use std::io::{Read, Seek, SeekFrom};
     let chemin = chemin_dans(&dossier, &relatif)?;
@@ -133,8 +130,7 @@ pub fn verif_lire_plage(dossier: String, relatif: String, debut: u64, fin: u64) 
 }
 
 /// Le PDF sans les données des images ni les données privées d'Illustrator, en base64.
-#[tauri::command]
-pub fn verif_squelette_pdf(dossier: String, relatif: String) -> Result<String, String> {
+fn squelette_pdf_dossier(dossier: String, relatif: String) -> Result<String, String> {
     use base64::Engine;
     let chemin = chemin_dans(&dossier, &relatif)?;
     let f = fs::File::open(&chemin).map_err(|e| format!("Fichier introuvable : {}", e))?;
@@ -299,7 +295,7 @@ mod tests {
 /* ------------------------------------------------------------------ recherche */
 
 /// minuscules, sans accents, mots de 2 lettres et plus
-fn mots(texte: &str) -> Vec<String> {
+pub(crate) fn mots(texte: &str) -> Vec<String> {
     let plat: String = texte
         .chars()
         .map(|c| match c {
@@ -322,7 +318,7 @@ fn mots(texte: &str) -> Vec<String> {
 
 /// part des mots du dossier serveur retrouvés dans le nom GraphiDesk (préfixe
 /// admis à partir de 4 lettres : « ORLEANS » ↔ « orléans-sud »)
-fn score(nom_dossier: &[String], mots_nom: &[String]) -> f32 {
+pub(crate) fn score(nom_dossier: &[String], mots_nom: &[String]) -> f32 {
     if nom_dossier.is_empty() {
         return 0.0;
     }
@@ -342,7 +338,7 @@ fn score(nom_dossier: &[String], mots_nom: &[String]) -> f32 {
     trouves as f32 / nom_dossier.len() as f32
 }
 
-fn sous_dossiers(p: &Path) -> Vec<PathBuf> {
+pub(crate) fn sous_dossiers(p: &Path) -> Vec<PathBuf> {
     fs::read_dir(p)
         .map(|l| {
             l.flatten()
@@ -356,15 +352,14 @@ fn sous_dossiers(p: &Path) -> Vec<PathBuf> {
 
 #[derive(serde::Serialize)]
 pub struct Candidat {
-    chemin: String,
-    score: f32,
+    pub(crate) chemin: String,
+    pub(crate) score: f32,
 }
 
 /// Dossiers serveur qui ressemblent au nom d'un dossier GraphiDesk. Le serveur
 /// est rangé en <racine>\<initiale>\<CLIENT>\<sous-dossier éventuel> : on ne
 /// parcourt que les initiales des mots du nom, sur deux niveaux.
-#[tauri::command]
-pub fn verif_chercher_dossier(racine: String, nom: String) -> Result<Vec<Candidat>, String> {
+pub(crate) fn chercher_dossier(racine: String, nom: String) -> Result<Vec<Candidat>, String> {
     let racine = PathBuf::from(&racine);
     if !racine.is_dir() {
         return Err(format!("Racine du serveur introuvable : {}", racine.display()));
@@ -419,4 +414,41 @@ pub fn verif_ouvrir_dossier(chemin: String) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("Ouverture impossible : {e}"))
+}
+
+/* ------------------------------------------------------------------ commandes (hors du fil de l'interface) */
+// Une commande Tauri synchrone s'exécute sur le fil de l'interface : lister un gros dossier du serveur ou lire un PDF lourd
+// figeait toute la fenêtre (Jordan, 30/11/2026 : « Envoyer à VérifIzy » sur Z:\A\AXIAL). Le travail part sur un fil à part.
+async fn a_part<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+/// Inventaire complet d'un dossier (sous-dossiers compris).
+#[tauri::command]
+pub async fn verif_lister_dossier(chemin: String) -> Result<Vec<EntreeDossier>, String> {
+    a_part(move || lister_dossier(chemin)).await
+}
+
+/// Contenu d'un fichier du dossier, en base64.
+#[tauri::command]
+pub async fn verif_lire_fichier(dossier: String, relatif: String) -> Result<String, String> {
+    a_part(move || lire_fichier(dossier, relatif)).await
+}
+
+/// Une plage d'octets d'un fichier du dossier, et la taille totale du fichier.
+#[tauri::command]
+pub async fn verif_lire_plage(dossier: String, relatif: String, debut: u64, fin: u64) -> Result<Plage, String> {
+    a_part(move || lire_plage(dossier, relatif, debut, fin)).await
+}
+
+/// Le PDF sans les données des images ni les données privées d'Illustrator, en base64.
+#[tauri::command]
+pub async fn verif_squelette_pdf(dossier: String, relatif: String) -> Result<String, String> {
+    a_part(move || squelette_pdf_dossier(dossier, relatif)).await
+}
+
+/// Dossiers serveur qui ressemblent au nom d'un dossier GraphiDesk.
+#[tauri::command]
+pub async fn verif_chercher_dossier(racine: String, nom: String) -> Result<Vec<Candidat>, String> {
+    a_part(move || chercher_dossier(racine, nom)).await
 }

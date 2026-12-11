@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Simulateur d'enseigne</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="panneau"></aside>
+      <main id="scene">
+        <div id="cadre"><canvas id="toile"></canvas><svg id="poignees"></svg></div>
+        <div id="aide"></div>
+        <div id="historique"></div>
+        <div id="barre"></div>
+        <div id="toast" role="status"></div>
+        <div id="occupe"></div>
+      </main>
+    </div>
+    <div id="couche"></div>
+    <script type="module" src="/src/app/main.ts"></script>
+  </body>
+</html>
