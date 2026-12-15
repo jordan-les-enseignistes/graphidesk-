@@ -6,7 +6,7 @@
   "type": "module",
   "main": "server.mjs",
   "scripts": {
-    "test": "node --test tests/serveur.test.mjs"
+    "test": "node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

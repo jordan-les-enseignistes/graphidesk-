@@ -107,3 +107,11 @@ Outils dans `tools\batizy-mcp\outils` (exécutables par l'agent) : `versions-ado
 - Versions d'Adobe identiques sur le PC et dans la VM (sinon fichiers incompatibles, ex. InDesign 2027).
 - Agent : journal dans `_vm\agent_journal.txt`, signe de vie dans `_vm\agent.json` (toutes les 5 s).
 - Tests : `cd tools/batizy-mcp && node --test tests/vm.test.mjs` (l'agent réel, sur ce PC, avec des scripts inoffensifs).
+
+## Pannes connues
+- **« script refusé (hors des dossiers autorisés) »** (14/12/2026) : le connecteur tourne depuis le pack (`%USERPROFILE%\DossIzy-Outils\connecteur`),
+  que la VM ne voit pas. Agent 1.2 : `Traduire` ramène `connecteur\outils` et `connecteur\assets-batizy` aux dossiers partagés du
+  dépôt (script ET arguments). La VM exécute donc la version du DÉPÔT : identique au pack sur le PC de Jordan. Pour la VM d'un
+  graphiste (pas de dépôt), les partages « DossIzy-Outils » et « DossIzy-Moteur » de `3-partager-hote.ps1` devront viser le pack.
+- **Photoshop : erreur COM 80080005 au bout de 2 min** : alerte « processeur graphique incompatible » au démarrage à froid (la VM n'a
+  pas de carte graphique). Cocher « Ne plus afficher » puis OK, une fois par VM (à faire à l'installation).

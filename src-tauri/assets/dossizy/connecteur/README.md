@@ -22,6 +22,8 @@ Prérequis sur le poste : Node ≥ 20, Python 3 avec `pymupdf` et `opencv-python
 | `demande.json` | GraphiDesk | `{ id, cree, dossier: { chemin, nom, client?, reference? }, etapes: [ids], consignes, par }` |
 | `session.json` | MCP | `{ version, id, demarree, maj, etapes: [{ id, titre, active, statut, resume, fichiers: [{chemin, libelle, t}], apercus: [png] }], questions: [{ id, etape, texte, choix, t, reponse?, tReponse? }], journal: [{ t, par: "claude"\|"jordan", etape, txt }], traitees: [ids d'entrées] }` |
 | `entrees\<horodatage>_<type>.json` | GraphiDesk | une action de l'utilisateur, jamais modifiée : `{ id, t, type: "validation"\|"correction"\|"reponse"\|"photo"\|"message", etape?, question?, texte?, photos?: [noms] }` |
+| `immediat.json` | GraphiDesk | actions à transmettre tout de suite (« Envoyer immédiatement ») : `{ ids: [...] }` |
+| `immediat_transmis.json` | `immediat.mjs` (hook) | actions déjà glissées à l'IA pendant son travail |
 | `photos\` | GraphiDesk | photos déposées (copiées depuis le PC de l'utilisateur) |
 | `apercus\`, `scripts\`, `dossier_extrait\` | MCP | aperçus PNG, scripts Adobe lancés, pièces jointes extraites des mails |
 
@@ -32,3 +34,8 @@ Statuts : `a_faire, en_cours, a_valider, valide, a_corriger, ignoree`.
 - Session : `batizy_sessions`, `batizy_ouvrir`, `batizy_etape`, `batizy_question`, `batizy_attendre` (renvoie les photos en images), `batizy_photo`.
 - Dossier et contrôle : `batizy_lire_dossier`, `batizy_apercu` (Claude voit le résultat), `batizy_verifier_pdf`, `batizy_liens`.
 - Production : `batizy_script` (Illustrator / Photoshop / InDesign avec garde-fous), `batizy_bat` (moteur BATizy), `batizy_pdf` (export HD non balisé + liens mis à jour + planche de contrôle).
+
+## Navigateur DossIzy (15/12/2026)
+`navigateur-moteur.mjs` (registre des comptes, profils isolés, lancement de Chrome/Edge, garde-fous ; aussi en ligne de commande
+pour GraphiDesk : `lister | modeles | ajouter | modifier | supprimer | ouvrir | fermer`) et `navigateur.mjs` (outils `navigateur_*`).
+Tests : `tests/navigateur.test.mjs` (faux site local, Chrome invisible avec `DOSSIZY_NAVIGATEUR_INVISIBLE=1`).

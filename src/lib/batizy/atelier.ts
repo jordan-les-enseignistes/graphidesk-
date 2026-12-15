@@ -61,7 +61,9 @@ export const MODELES_BAT: Array<{ id: ModeleBat; titre: string; defaut: boolean;
 ];
 export type TypeEntree = "validation" | "correction" | "reponse" | "photo" | "message" | "demande" | "retrait";
 /** Action de l'utilisateur ; `lue` = déjà traitée par l'IA */
-export interface Entree { id: string; t: string; type: TypeEntree; etape?: string | null; question?: string | null; texte?: string | null; photos?: string[]; lue?: boolean }
+export interface Entree { id: string; t: string; type: TypeEntree; etape?: string | null; question?: string | null; texte?: string | null; photos?: string[]; lue?: boolean;
+  /** « Envoyer immédiatement » : en route vers l'IA, ou déjà glissé entre deux de ses actions (elle va le lire) */
+  immediat?: "en_route" | "transmis" }
 
 /** `attente_client` : BAT parti au client (message FreshProcess validé), on attend son retour ; un message de l'utilisateur l'en sort */
 /** `repris` : sorti de l'attente par un retour client, nouvelle version pas encore envoyée → ne repasse pas tout seul en attente */
@@ -109,14 +111,16 @@ export function infoRelance(r: ResumeSession): { fait: string; suite: string; no
   const ecart = Math.round((new Date(auj).setHours(0, 0, 0, 0) - new Date(j).setHours(0, 0, 0, 0)) / 86_400_000);
   const date = (d: Date) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
   const jour = ecart <= 0 ? "aujourd'hui" : ecart === 1 ? "hier" : `le ${date(j)}`;
-  const ligne = [...(r.session?.journal ?? [])].reverse().find((l) => RELANCE_NOTEE.test(l.txt));
-  const mode = ligne?.txt.match(/\((mail|téléphonique)\)/)?.[1];
+  const mode = modeRelance(r);
   const p = new Date(auj);
   for (let i = 0; i < 400 && !(joursOuvres(rl.depuis, p) >= seuilRelance(r, rl.numero) && joursOuvres(derniere, p) >= 2); i++) p.setDate(p.getDate() + 1);
   return { fait: `Relancé ${jour}${mode ? ` par ${mode === "mail" ? "mail" : "téléphone"}` : ""}${relances.length > 1 ? ` (${relances.length}e fois)` : ""}`,
     suite: rl.due ? (rl.mairie ? "nouveau point mairie à faire" : "nouvelle relance à faire") : `suivante le ${date(p)}`, nombre: relances.length };
 }
 const RELANCE_NOTEE = /^Relance n°\d+ du client faite/;
+/** Comment la dernière relance a été faite (« mail » / « téléphonique »), lu dans le journal du dossier */
+const modeRelance = (r: ResumeSession) =>
+  [...(r.session?.journal ?? [])].reverse().find((l) => RELANCE_NOTEE.test(l.txt))?.txt.match(/\((mail|téléphonique)\)/)?.[1];
 /** Date de la dernière vraie avancée (tri et colonne « Activité ») : en attente du client, c'est l'envoi du BAT — une relance ne
  *  fait pas remonter le dossier */
 export function derniereActivite(r: ResumeSession): string {
@@ -160,28 +164,68 @@ export function surCopieFreshProcess(e: { clipboardData: DataTransfer; preventDe
   e.clipboardData.setData("text/plain", texte);
   e.preventDefault();
 }
-/** Texte de relance prêt à copier — modèle de Jordan (26/11/2026). Le lien FreshProcess du BAT n'est pas connu de DossIzy :
- *  emplacement « [lien du BAT] » à remplacer. */
-export function texteRelance(numero: number, depuis: string, dossier: string, mairie = false): string {
-  const date = new Date(depuis).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+/** Texte de relance prêt à copier (modèle de Jordan, 26/11/2026). Jamais deux fois le même mail (Jordan, 14/12/2026 : la 2e relance
+ *  reprenait la 1re presque mot pour mot) : chaque numéro a son texte, et à partir de la 4e deux textes alternent.
+ *  - Réponse à la relance précédente (mail) : le lien du BAT est déjà dessous, rien à coller. Sinon « [lien du BAT] » à remplacer
+ *    (DossIzy ne connaît pas le lien FreshProcess).
+ *  - Pas de « Bonne journée, » à la fin : la signature du mail l'ajoute déjà. */
+export function texteRelance(r: ResumeSession): { texte: string; conseil: string } {
+  const jour = (t: string) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+  const relances = r.relances ?? [], numero = relances.length + 1, derniere = relances[relances.length - 1];
+  const parMail = !!derniere && modeRelance(r) !== "téléphonique";
+  const envoi = r.attente_depuis ? jour(r.attente_depuis) : "", nom = `« ${r.demande.dossier.nom.replace(/_+/g, " ").replace(/\s+/g, " ").trim()} »`;
+  const rappel = derniere ? (parMail ? `mon message du ${jour(derniere)}` : `mon appel du ${jour(derniere)}`) : "";
+  const lien = parMail ? "Le lien pour consulter le BAT est toujours dans mon message ci-dessous." : "Vous pouvez consulter le BAT via ce lien : [lien du BAT]";
+  const rendre = (paras: string[], avecLien = true) => ({
+    texte: ["Bonjour,", ...paras].join("\n\n"),
+    conseil: !avecLien ? "" : parMail ? `Réponds à ton mail du ${jour(derniere)} : le lien du BAT y est déjà.` : "Remplace « [lien du BAT] » par le lien FreshProcess.",
+  });
+
   // demande déposée en mairie par le client : on lui demande où en est la mairie (Jordan, 07/12/2026)
-  if (mairie) return [
-    "Bonjour,",
-    `Je me permets de revenir vers vous concernant votre dossier « ${dossier} » : le BAT pour la mairie vous a été transmis le ${date}.`,
-    "Avez-vous pu déposer la demande, et avez-vous eu un retour de la mairie ?",
-    "Dès que nous avons son accord, nous pourrons poursuivre le traitement de votre dossier. Je reste à votre disposition pour toute question.",
-    "Bonne journée,",
-  ].join("\n\n");
-  const debut = numero <= 1
-    ? `Je me permets de revenir vers vous concernant le BAT de votre dossier « ${dossier} », que nous vous avons transmis le ${date}.`
-    : `Sauf erreur de notre part, nous n'avons pas encore reçu votre retour sur le BAT de votre dossier « ${dossier} », que nous vous avons transmis le ${date}.`;
-  return [
-    "Bonjour,", debut,
+  if (enMairie(r)) {
+    if (numero === 1) return rendre([
+      `Je me permets de revenir vers vous concernant votre dossier ${nom} : le BAT pour la mairie vous a été transmis le ${envoi}.`,
+      "Avez-vous pu déposer la demande, et avez-vous eu un retour de la mairie ?",
+      "Dès que nous avons son accord, nous pourrons poursuivre le traitement de votre dossier. Je reste à votre disposition pour toute question.",
+    ], false);
+    if (numero % 2 === 0) return rendre([
+      `Avez-vous eu des nouvelles de la mairie pour votre dossier ${nom} depuis ${rappel} ?`,
+      "Si elle vous a demandé une pièce ou une modification, transmettez-moi son courrier : nous adapterons le BAT.",
+    ], false);
+    return rendre([
+      `Où en est la demande en mairie pour votre dossier ${nom} ?`,
+      "Si vous avez reçu l'accord, une simple copie en réponse à ce mail nous permet de reprendre votre dossier. Si la réponse se fait attendre, dites-moi à quelle date la demande a été déposée.",
+    ], false);
+  }
+
+  if (numero === 1) return rendre([
+    `Je me permets de revenir vers vous concernant le BAT de votre dossier ${nom}, que nous vous avons transmis le ${envoi}.`,
     "Pour rappel, vous pouvez le consulter via le lien suivant : [lien du BAT]",
     "Une fois le BAT visualisé, il vous suffit de répondre aux choix proposés pour le valider ou nous faire part d'éventuelles modifications.",
     "Votre retour nous permettra de poursuivre le traitement de votre dossier. Je reste à votre disposition pour toute question.",
-    "Bonne journée,",
-  ].join("\n\n");
+  ]);
+  if (numero === 2) return rendre([
+    `Avez-vous pu regarder le BAT de votre dossier ${nom} ? Je n'ai pas eu de retour de votre part depuis ${rappel}.`,
+    "S'il vous convient, vous pouvez le valider en ligne. Si un détail est à revoir ou si un point n'est pas clair, dites-le-moi : nous le corrigerons ou nous en parlerons par téléphone.",
+    lien,
+    "Votre dossier reprendra dès votre réponse.",
+  ]);
+  if (numero === 3) return rendre([
+    `Votre dossier ${nom} est en pause de notre côté : il nous manque votre retour sur le BAT du ${envoi}.`,
+    "Votre projet est-il toujours d'actualité ? S'il est simplement décalé, indiquez-moi vers quelle date revenir vers vous.",
+    lien,
+    "Si vous préférez en discuter, donnez-moi un créneau et je vous appelle.",
+  ]);
+  if (numero % 2 === 0) return rendre([
+    `Souhaitez-vous donner suite à votre dossier ${nom} ?`,
+    "Un simple oui ou non en réponse à ce mail me suffit pour savoir où nous en sommes.",
+    lien,
+  ]);
+  return rendre([
+    `Je n'ai toujours pas de réponse au sujet du BAT de votre dossier ${nom}, transmis le ${envoi}.`,
+    "Si une autre personne doit le valider, pouvez-vous lui transférer ce message ou me donner ses coordonnées ?",
+    lien,
+  ]);
 }
 export interface EtatSession { demande: Demande; session: Session | null; entrees: Entree[]; dossier: string;
   /** le dernier envoi est celui du BAT mairie ; `mairie_par` : qui dépose la demande (« nous » / « client »), noté par l'IA */
@@ -220,6 +264,8 @@ export const creerSession = (d: { chemin: string; nom: string; etapes: string[];
 export const lireSession = (id: string) => invoke<EtatSession>("atelier_lire", { id });
 export const envoyerEntree = (id: string, e: { type: TypeEntree; etape?: string; question?: string; texte?: string; photos?: string[] }) =>
   invoke<string>("atelier_entree", { id, entree: e });
+/** « Envoyer immédiatement » : l'IA reçoit ces actions dès qu'elle finit son action en cours, sans attendre la fin de son tour */
+export const envoyerMaintenant = (id: string, entrees: string[]) => invoke<void>("atelier_immediat", { id, entrees });
 export const imageLocale = (chemin: string) => invoke<string>("atelier_image", { chemin });
 
 /** Un « tour » de l'IA : GraphiDesk le lance, Claude travaille puis rend la main quand il a besoin de l'utilisateur */

@@ -1,6 +1,6 @@
 [package]
 name = "graphidesk"
-version = "1.18.9"
+version = "1.18.10"
 description = "Application de suivi des dossiers graphistes - Les Enseignistes"
 authors = ["Les Enseignistes"]
 license = "UNLICENSED"
@@ -27,7 +27,7 @@ log = "0.4"
 zip = { version = "4", default-features = false, features = ["deflate"] }
 # "devtools" : F12 disponible aussi en build de production (outil interne Ã¢â‚¬â€
 # indispensable pour diagnostiquer les comportements spÃƒÂ©cifiques ÃƒÂ  la prod)
-tauri = { version = "2", features = ["tray-icon", "devtools"] }
+tauri = { version = "2", features = ["tray-icon", "devtools", "unstable"] }
 tauri-plugin-shell = "2"
 tauri-plugin-process = "2"
 tauri-plugin-notification = "2"

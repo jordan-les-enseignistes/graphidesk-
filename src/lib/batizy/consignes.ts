@@ -108,8 +108,16 @@ export async function etatConsignes(): Promise<{ fichiers: Array<{ chemin: strin
   return { fichiers: (data ?? []) as Array<{ chemin: string; maj_le: string }>, locale };
 }
 
-export async function validerProposition(id: string, chemin: string, texte: string): Promise<void> {
-  const { error } = await supabase.rpc("dossizy_valider_regle", { p_id: id, p_chemin: chemin, p_texte: texte });
+/** Contenu des fichiers de consignes texte (pour les rubriques et la recherche de doublons ; administrateur) */
+export async function contenusConsignes(): Promise<Array<{ chemin: string; contenu: string }>> {
+  const { data, error } = await supabase.from("dossizy_consignes").select("chemin, contenu").like("chemin", "%.md").order("chemin");
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Array<{ chemin: string; contenu: string }>;
+}
+
+/** Valide une règle et la range à la fin de la rubrique `rubrique` (titre exact « ## … » ; créée si absente) */
+export async function validerProposition(id: string, chemin: string, texte: string, rubrique: string): Promise<void> {
+  const { error } = await supabase.rpc("dossizy_valider_regle" as never, { p_id: id, p_chemin: chemin, p_texte: texte, p_rubrique: rubrique } as never);
   if (error) throw new Error(error.message);
   await synchroniserConsignes();
 }

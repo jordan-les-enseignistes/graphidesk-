@@ -593,7 +593,13 @@ pub fn atelier_lire(id: String) -> Result<EtatSession, String> {
     let d = dossier(&id)?;
     let demande = lire_json(&d.join("demande.json")).ok_or("Session introuvable")?;
     let session = lire_json(&d.join("session.json"));
-    let entrees = toutes_entrees(&d, session.as_ref());
+    let mut entrees = toutes_entrees(&d, session.as_ref());
+    // messages envoyés « immédiatement » et pas encore lus : en route, ou déjà glissés à l'IA
+    let (demandes, transmis) = (ids_immediat(&d, "immediat.json"), ids_immediat(&d, "immediat_transmis.json"));
+    for e in entrees.iter_mut().filter(|e| e["lue"] != true) {
+        let i = e["id"].as_str().unwrap_or_default().to_string();
+        if transmis.contains(&i) { e["immediat"] = json!("transmis"); } else if demandes.contains(&i) { e["immediat"] = json!("en_route"); }
+    }
     let envoi_mairie = mairie_envoyee(&d, session.as_ref());
     Ok(EtatSession { demande, session, entrees, dossier: d.to_string_lossy().to_string(), envoi_mairie, mairie_par: mairie_par(&d) })
 }
@@ -625,6 +631,21 @@ pub fn atelier_entree(id: String, entree: NouvelleEntree) -> Result<String, Stri
         "texte": entree.texte, "photos": entree.photos.unwrap_or_default(),
     }))?;
     Ok(eid)
+}
+
+/// « Envoyer immédiatement » (Jordan, 14/12/2026) : ces actions sont glissées à l'IA dès la fin de son action en cours, sans attendre
+/// la fin de son tour (`immediat.json`, lu par le hook `immediat.mjs` du connecteur). Si l'IA ne travaille pas, sans effet.
+#[tauri::command]
+pub fn atelier_immediat(id: String, entrees: Vec<String>) -> Result<(), String> {
+    let d = dossier(&id)?;
+    if !d.join("demande.json").exists() { return Err("Session introuvable".into()); }
+    let f = d.join("immediat.json");
+    let mut ids = ids_immediat(&d, "immediat.json");
+    for e in entrees { if !ids.contains(&e) { ids.push(e); } }
+    ecrire_json(&f, &json!({ "ids": ids }))
+}
+fn ids_immediat(d: &Path, fichier: &str) -> Vec<String> {
+    lire_json(&d.join(fichier)).and_then(|v| v["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())).unwrap_or_default()
 }
 
 /// Dépose une photo (envoyée par l'interface en base64) dans `photos\` de la session, sur le PC de l'utilisateur.

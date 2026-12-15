@@ -3,18 +3,20 @@
  * à DossIzy, pour ne pas encombrer l'interface) : pack d'outils, consignes communes à l'équipe, règles apprises à valider.
  * Suivront : vérification du poste, connexion Claude, VM.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCircle2, Download, FlaskConical, KeyRound, Monitor, Moon, Palette, Sun, LogIn, LogOut, Trash2, User, Users, UserRound, XCircle, FileText, Loader2, Package, RefreshCw, Settings, Sparkles, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { chercherDoublon, lireRubriques, rubriqueFranchise, suggerer, type Rubrique } from "@/lib/batizy/rubriques";
+import { AlertTriangle, Check, CheckCircle2, Globe, Pencil, Plus, Download, FlaskConical, KeyRound, Monitor, Moon, Palette, Sun, LogIn, LogOut, Trash2, User, Users, UserRound, XCircle, FileText, Loader2, Package, RefreshCw, Settings, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { useHasPermission } from "@/hooks/useHasPermission";
 import { useMajKit } from "@/hooks/useMajKit";
 import { comparerVersions, lireReference, suivreReference, verifierPoste, type RelevePoste, type VersionsAdobe } from "@/lib/batizy/poste";
 import { APPUI, BOUTON_PRINCIPAL, BOUTON_SECONDAIRE, CARTE, SORA } from "@/components/batizy/theme";
 import {
-  ajouterPreference, classerRegle, etatConsignes, importerConsignesDuPoste, lireOrigine, mesPreferences, mesReglesAClasser,
+  ajouterPreference, classerRegle, contenusConsignes, etatConsignes, importerConsignesDuPoste, lireOrigine, mesPreferences, mesReglesAClasser,
   propositionsEnAttente, refuserProposition, supprimerPreference, synchroniserConsignes, validerProposition, type PropositionBase,
 } from "@/lib/batizy/consignes";
 import { connecterEtAttendre, deconnecterCompte, enregistrerJeton, etatCompte, ouvrirCreationJeton, type EtatCompte } from "@/lib/batizy/compte";
+import { ajouterCompte, fermerCompte, lireSites, listerComptes, modelesComptes, modifierCompte, ouvrirCompte, supprimerCompte, type CompteNavigateur, type ModeleNavigateur } from "@/lib/batizy/navigateur";
 import { LIBELLE_STATUT, etatOutils, installerOutils, suivreInstallation, testerOutil, type EtatOutils, type Progression, type ResultatTest } from "@/lib/batizy/outils";
 
 const CHAMP = "rounded-lg border border-[var(--vz-border)] bg-[var(--vz-surface2)] px-2.5 text-[13.5px] text-[var(--vz-text)] outline-none focus:border-[var(--vz-accent-hi)]";
@@ -23,16 +25,25 @@ function dateCourte(iso: string) {
   return new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-function Proposition({ p, fichiers, onFait }: { p: PropositionBase; fichiers: string[]; onFait: () => void }) {
+export function Proposition({ p, rubriques, onFait }: { p: PropositionBase; rubriques: Rubrique[]; onFait: () => void }) {
   const origine = lireOrigine(p.origine);
   const [texte, setTexte] = useState(p.texte);
-  const [cible, setCible] = useState(fichiers.includes(origine.fichier) ? origine.fichier : (fichiers.includes("SKILL.md") ? "SKILL.md" : fichiers[0] ?? ""));
+  // Rubriques en clair (Jordan, 15/12/2026) : la plus proche du texte est présélectionnée ; c'est Jordan qui choisit.
+  const franchise = useMemo(() => rubriqueFranchise(rubriques, p.franchise), [rubriques, p.franchise]);
+  const toutes = useMemo(() => (franchise?.nouvelle ? [...rubriques, franchise] : rubriques), [rubriques, franchise]);
+  const [valeur, setValeur] = useState(() => suggerer(rubriques, p.texte, franchise, origine.fichier)?.valeur ?? "");
+  const choisie = toutes.find((r) => r.valeur === valeur);
+  const doublon = useMemo(() => chercherDoublon(rubriques, texte), [rubriques, texte]);
+  const groupes = useMemo(() => [...new Set(toutes.map((r) => r.groupe))], [toutes]);
   const [occupe, setOccupe] = useState<"valider" | "refuser" | null>(null);
   const agir = async (quoi: "valider" | "refuser") => {
     setOccupe(quoi);
     try {
-      if (quoi === "valider") { await validerProposition(p.id, cible, texte); toast.success(`Règle ajoutée à ${cible} pour toute l'équipe`); }
-      else { await refuserProposition(p.id); toast.success("Règle refusée"); }
+      if (quoi === "valider") {
+        if (!choisie) throw new Error("Choisis une rubrique");
+        await validerProposition(p.id, choisie.chemin, texte, choisie.titre);
+        toast.success(`Règle rangée dans « ${choisie.libelle.replace(/^Nouvelle rubrique : /, "")} » pour toute l'équipe`);
+      } else { await refuserProposition(p.id); toast.success("Règle refusée"); }
       onFait();
     } catch (e) { toast.error(String(e instanceof Error ? e.message : e)); setOccupe(null); }
   };
@@ -45,11 +56,26 @@ function Proposition({ p, fichiers, onFait }: { p: PropositionBase; fichiers: st
       </div>
       <textarea className={`${CHAMP} min-h-[72px] py-2 leading-snug`} value={texte} onChange={(e) => setTexte(e.target.value)}
         aria-label="Texte de la règle (modifiable avant validation)" />
+      {doublon && (
+        <div className="flex gap-2 rounded-lg border border-[var(--vz-ale)] bg-[var(--vz-ale-bg)] px-2.5 py-2 text-[12.5px]">
+          <AlertTriangle className="mt-0.5 w-4 h-4 shrink-0 text-[var(--vz-ale)]" />
+          <div className="flex flex-col gap-0.5">
+            <span className="font-semibold text-[var(--vz-ale)]">Une règle proche existe déjà dans « {doublon.rubrique} »</span>
+            <span className="text-[var(--vz-text)]">« {doublon.extrait} »</span>
+            <span className="text-[var(--vz-muted)]">Si c'est la même, refuse celle-ci ; sinon complète le texte avant de valider.</span>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-[12.5px] text-[var(--vz-muted)]">
-          Ajouter à
-          <select className={`${CHAMP} h-8`} value={cible} onChange={(e) => setCible(e.target.value)}>
-            {fichiers.map((f) => <option key={f} value={f}>{f}</option>)}
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-[12.5px] text-[var(--vz-muted)]">
+          Ranger dans la rubrique
+          <select className={`${CHAMP} h-8 min-w-0 max-w-[560px] flex-1`} value={valeur} onChange={(e) => setValeur(e.target.value)}>
+            {!choisie && <option value="">Choisir une rubrique…</option>}
+            {groupes.map((g) => (
+              <optgroup key={g} label={g}>
+                {toutes.filter((r) => r.groupe === g).map((r) => <option key={r.valeur} value={r.valeur}>{r.libelle}</option>)}
+              </optgroup>
+            ))}
           </select>
         </label>
         <div className="ml-auto flex gap-2">
@@ -57,7 +83,7 @@ function Proposition({ p, fichiers, onFait }: { p: PropositionBase; fichiers: st
             className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[34px] px-3 text-[13px]`}>
             {occupe === "refuser" ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />} Refuser
           </button>
-          <button type="button" disabled={!!occupe || !texte.trim() || !cible} onClick={() => void agir("valider")}
+          <button type="button" disabled={!!occupe || !texte.trim() || !choisie} onClick={() => void agir("valider")}
             className={`${APPUI} ${BOUTON_PRINCIPAL} min-h-[34px] px-3 text-[13px]`}>
             {occupe === "valider" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Valider pour tous
           </button>
@@ -390,7 +416,145 @@ function SectionMesRegles({ onMaj }: { onMaj?: () => void }) {
   );
 }
 
-export type OngletReglages = "compte" | "regles" | "outils" | "consignes" | "apparence" | "poste";
+/** Navigateur DossIzy (15/12/2026) : les connexions du graphiste aux sites (fournisseurs, FreshProcess, Dolibarr). Un compte = un
+ *  navigateur à part, avec ses propres connexions ; plusieurs comptes possibles chez un même fournisseur. */
+function SectionNavigateur() {
+  const [comptes, setComptes] = useState<CompteNavigateur[] | null>(null);
+  const [modeles, setModeles] = useState<ModeleNavigateur[]>([]);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState<string | null>(null);
+  const [ajout, setAjout] = useState<{ modele: string; nom: string; depart: string; sites: string; note: string } | null>(null);
+  const [edition, setEdition] = useState<{ id: string; nom: string; depart: string; sites: string; note: string } | null>(null);
+  const [aSupprimer, setASupprimer] = useState<string | null>(null);
+  const charger = useCallback(async () => {
+    try { setComptes((await listerComptes()).comptes); setErreur(null); }
+    catch (x) { setErreur(String(x instanceof Error ? x.message : x)); setComptes([]); }
+  }, []);
+  useEffect(() => { void charger(); modelesComptes().then((m) => setModeles(m.modeles)).catch(() => {}); }, [charger]);
+  const agir = async (cle: string, fn: () => Promise<unknown>, ok?: string) => {
+    setOccupe(cle); setErreur(null);
+    try { await fn(); if (ok) toast.success(ok); await charger(); }
+    catch (x) { setErreur(String(x instanceof Error ? x.message : x)); }
+    setOccupe(null);
+  };
+  const choisirModele = (m: ModeleNavigateur) =>
+    setAjout({ modele: m.modele, nom: m.nom, depart: m.depart, sites: m.sites.join(", "), note: "" });
+  const enregistrerAjout = () => ajout && agir("ajout", async () => {
+    const c = await ajouterCompte({ nom: ajout.nom, modele: ajout.modele, depart: ajout.depart, sites: lireSites(ajout.sites), note: ajout.note });
+    setAjout(null);
+    await ouvrirCompte(c.id);
+  }, "Compte ajouté : connecte-toi dans la fenêtre qui s'ouvre");
+  const enregistrerEdition = () => edition && agir("edition", async () => {
+    await modifierCompte({ id: edition.id, nom: edition.nom, depart: edition.depart, sites: lireSites(edition.sites), note: edition.note });
+    setEdition(null);
+  }, "Compte modifié");
+  const champs = (v: { nom: string; depart: string; sites: string; note: string }, maj: (p: Partial<typeof v>) => void) => (
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Nom du compte
+        <input value={v.nom} onChange={(e) => maj({ nom: e.target.value })} placeholder="ex. Pixartprinting — Les Enseignistes" className={`${CHAMP} min-h-[34px]`} />
+      </label>
+      <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Page de départ
+        <input value={v.depart} onChange={(e) => maj({ depart: e.target.value })} placeholder="https://…" className={`${CHAMP} min-h-[34px]`} />
+      </label>
+      <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Sites autorisés (séparés par une virgule)
+        <input value={v.sites} onChange={(e) => maj({ sites: e.target.value })} placeholder="pixartprinting.fr" className={`${CHAMP} min-h-[34px]`} />
+      </label>
+      <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Note pour DossIzy (facultatif)
+        <input value={v.note} onChange={(e) => maj({ note: e.target.value })} placeholder="ex. pour les dossiers Mister Enseignes" className={`${CHAMP} min-h-[34px]`} />
+      </label>
+    </div>
+  );
+  return (
+    <section className={`${CARTE} flex flex-col gap-3 p-4`}>
+      <div className="flex items-center gap-2.5">
+        <Globe className="w-5 h-5 text-[var(--vz-accent-hi)]" />
+        <h2 style={SORA} className="m-0 text-[16px] font-semibold">Navigateur</h2>
+      </div>
+      <p className="m-0 text-[13px] leading-relaxed text-[var(--vz-muted)]">
+        Tes connexions aux sites (fournisseurs, FreshProcess, Dolibarr) : DossIzy y retrouve les informations et prépare tes paniers,
+        dans une fenêtre que tu vois. Chaque compte a ses propres connexions, qui restent sur ce poste. DossIzy ne tape jamais de mot de
+        passe et ne commande jamais : c'est toi qui te connectes et qui valides.
+      </p>
+      {erreur && <p className="m-0 text-[13.5px] text-[var(--vz-err)]">{erreur}</p>}
+      {!comptes && <Loader2 className="w-5 h-5 animate-spin text-[var(--vz-muted)]" />}
+      {comptes && comptes.length === 0 && !ajout && <p className="m-0 text-[13.5px]">Aucun compte pour l'instant.</p>}
+      {comptes && comptes.length > 0 && (
+        <ul className="m-0 flex list-none flex-col divide-y divide-[var(--vz-border)] rounded-xl border border-[var(--vz-border)] p-0">
+          {comptes.map((c) => edition?.id === c.id ? (
+            <li key={c.id} className="flex flex-col gap-2 p-3">
+              {champs(edition, (p) => setEdition({ ...edition, ...p }))}
+              <div className="flex gap-2">
+                <button type="button" disabled={!!occupe} onClick={() => void enregistrerEdition()} className={`${APPUI} ${BOUTON_PRINCIPAL} min-h-[34px] px-3 text-[13px]`}>
+                  {occupe === "edition" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Enregistrer
+                </button>
+                <button type="button" onClick={() => setEdition(null)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[34px] px-3 text-[13px]`}>Annuler</button>
+              </div>
+            </li>
+          ) : (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[13.5px]">
+              <span className="flex min-w-[220px] flex-1 flex-col">
+                <span className="flex items-center gap-2 font-medium">{c.nom}
+                  {c.fenetre_ouverte && <span className="rounded-full bg-[var(--vz-surface2)] px-2 text-[11.5px] font-normal text-[var(--vz-ok)]">fenêtre ouverte</span>}
+                </span>
+                <span className="text-[12.5px] text-[var(--vz-muted)]">
+                  {c.sites.join(", ")}{c.note ? ` · ${c.note}` : ""}{c.ouvert ? ` · ouvert le ${dateCourte(c.ouvert)}` : " · jamais ouvert"}
+                </span>
+              </span>
+              {aSupprimer === c.id ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] text-[var(--vz-err)]">Supprimer ce compte et ses connexions ?</span>
+                  <button type="button" disabled={!!occupe} onClick={() => void agir("suppr" + c.id, async () => { await supprimerCompte(c.id); setASupprimer(null); }, "Compte supprimé")}
+                    className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-3 text-[13px] text-[var(--vz-err)]`}>
+                    {occupe === "suppr" + c.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} Supprimer
+                  </button>
+                  <button type="button" onClick={() => setASupprimer(null)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-3 text-[13px]`}>Annuler</button>
+                </span>
+              ) : (
+                <span className="flex flex-wrap items-center gap-2">
+                  <button type="button" disabled={!!occupe} onClick={() => void agir("ouvrir" + c.id, () => ouvrirCompte(c.id), "Fenêtre ouverte : connecte-toi au site si besoin")}
+                    className={`${APPUI} ${BOUTON_PRINCIPAL} min-h-[32px] px-3 text-[13px]`}>
+                    {occupe === "ouvrir" + c.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />} {c.fenetre_ouverte ? "Afficher" : "Se connecter"}
+                  </button>
+                  {c.fenetre_ouverte && (
+                    <button type="button" disabled={!!occupe} onClick={() => void agir("fermer" + c.id, () => fermerCompte(c.id))} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-3 text-[13px]`}>
+                      <X className="w-4 h-4" /> Fermer la fenêtre
+                    </button>
+                  )}
+                  <button type="button" aria-label={`Modifier ${c.nom}`} onClick={() => setEdition({ id: c.id, nom: c.nom, depart: c.depart, sites: c.sites.join(", "), note: c.note ?? "" })}
+                    className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-2.5 text-[13px]`}><Pencil className="w-4 h-4" /></button>
+                  <button type="button" aria-label={`Supprimer ${c.nom}`} onClick={() => setASupprimer(c.id)}
+                    className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-2.5 text-[13px]`}><Trash2 className="w-4 h-4" /></button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {ajout ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-[var(--vz-border)] bg-[var(--vz-surface2)] p-3">
+          {champs(ajout, (p) => setAjout({ ...ajout, ...p }))}
+          <div className="flex gap-2">
+            <button type="button" disabled={!!occupe || !ajout.nom.trim()} onClick={() => void enregistrerAjout()} className={`${APPUI} ${BOUTON_PRINCIPAL} min-h-[34px] px-3 text-[13px]`}>
+              {occupe === "ajout" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Ajouter et me connecter
+            </button>
+            <button type="button" onClick={() => setAjout(null)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[34px] px-3 text-[13px]`}>Annuler</button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[13px] text-[var(--vz-muted)]">Ajouter un compte :</span>
+          {modeles.map((m) => (
+            <button key={m.modele} type="button" onClick={() => choisirModele(m)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-3 text-[13px]`}>
+              <Plus className="w-4 h-4" /> {m.nom || "Autre site"}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export type OngletReglages = "compte" | "regles" | "outils" | "consignes" | "apparence" | "navigateur" | "poste";
 
 type Etat = "ok" | "attention" | "bloquant";
 const PUCE: Record<Etat, string> = {
@@ -514,6 +678,7 @@ export function PanneauReglages({ onFermer, ongletInitial = "compte", theme, onB
   }, [onglet, tic]);
   const [etat, setEtat] = useState<{ fichiers: Array<{ chemin: string; maj_le: string }>; locale: string } | null>(null);
   const [props, setProps] = useState<PropositionBase[] | null>(null);
+  const [rubriques, setRubriques] = useState<Rubrique[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState<"import" | "synchro" | null>(null);
 
@@ -521,6 +686,7 @@ export function PanneauReglages({ onFermer, ongletInitial = "compte", theme, onB
     try {
       const [e, p] = await Promise.all([etatConsignes(), propositionsEnAttente()]);
       setEtat(e); setProps(p); setErreur(null);
+      if (p.length) setRubriques(lireRubriques(await contenusConsignes()));
     } catch (x) { setErreur(String(x instanceof Error ? x.message : x)); }
   }, []);
   useEffect(() => { void charger(); }, [charger]);
@@ -557,7 +723,7 @@ export function PanneauReglages({ onFermer, ongletInitial = "compte", theme, onB
       <nav role="tablist" aria-label="Réglages" className="flex flex-wrap gap-1 border-b border-[var(--vz-border)]">
         {([
           ["compte", "Compte", UserRound], ["regles", "Mes règles", User], ["outils", "Outils", Package],
-          ["consignes", admin ? "Consignes et validation" : "Consignes", FileText], ["apparence", "Apparence", Palette],
+          ["consignes", admin ? "Consignes et validation" : "Consignes", FileText], ["navigateur", "Navigateur", Globe], ["apparence", "Apparence", Palette],
           ["poste", "Vérification poste et VM", Monitor],
         ] as Array<[OngletReglages, string, typeof User]>).map(([id, nom, Icone]) => (
           <button key={id} type="button" role="tab" aria-selected={onglet === id} onClick={() => setOnglet(id)}
@@ -572,6 +738,8 @@ export function PanneauReglages({ onFermer, ongletInitial = "compte", theme, onB
       {onglet === "poste" && <SectionPoste admin={admin} onMaj={recalculer} />}
 
       {onglet === "compte" && <SectionCompte onMaj={recalculer} />}
+
+      {onglet === "navigateur" && <SectionNavigateur />}
 
       {onglet === "regles" && <SectionMesRegles onMaj={recalculer} />}
 
@@ -642,11 +810,11 @@ export function PanneauReglages({ onFermer, ongletInitial = "compte", theme, onB
           </p>
           {props.length === 0 ? (
             <p className="m-0 text-[13.5px]">Aucune règle en attente.</p>
-          ) : !cibles.length ? (
+          ) : !cibles.length || !rubriques.length ? (
             <p className="m-0 text-[13.5px] text-[var(--vz-ale)]">Partage d'abord les consignes de ce poste pour pouvoir valider des règles.</p>
           ) : (
             <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-              {props.map((p) => <Proposition key={p.id} p={p} fichiers={cibles} onFait={() => void charger()} />)}
+              {props.map((p) => <Proposition key={p.id} p={p} rubriques={rubriques} onFait={() => void charger()} />)}
             </ul>
           )}
         </section>

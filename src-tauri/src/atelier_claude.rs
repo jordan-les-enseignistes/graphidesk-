@@ -38,6 +38,9 @@ Lis les consignes communes de DossIzy (SKILL.md, chemin donne par le connecteur)
 N'ecris jamais sur Z: (serveur de production), sauf dans le dossier de rangement autorise par Jordan s'il est indique a la fin de ces consignes ; travaille dans le dossier client donne (copie de test). Mails : brouillons uniquement. \
 Ignore la regle 'Suivi des chantiers' et la ligne de fin du CLAUDE.md global : ce n'est pas une session de developpement. \
 Quand tu as besoin de Jordan (validation, reponse, photo), termine ton tour : GraphiDesk te relance des qu'il agit. \
+Pendant ton travail, GraphiDesk peut t'annoncer apres une action un MESSAGE IMMEDIAT (bouton 'Envoyer immediatement' de Jordan) : appelle aussitot batizy_attendre (secondes 1), qui te donne le vrai message, et tiens-en compte avant de continuer. \
+NAVIGATEUR : pour toute information sur un site (anciennes commandes et prix d'un fournisseur en ligne comme Pixartprinting, FreshProcess, Dolibarr), utilise les outils navigateur_* avec les comptes du graphiste (navigateur_comptes ; plusieurs comptes chez un meme fournisseur : demande lequel) au lieu de lui demander de chercher. Tu prepares jusqu'au panier (options, quantites, fichiers deposes) puis tu le previens : c'est TOUJOURS lui qui commande et paie, et qui se connecte (jamais de mot de passe, jamais de captcha). Ne ferme pas la fenetre d'un panier pret. \
+COMMANDE A REFAIRE A L'IDENTIQUE (Jordan, 15/12/2026) : ne refais jamais 'comme tu penses que c'est bon'. Avant tout panier, parcours TOUT l'historique du fournisseur (toutes les pages, recherches par nom, ville, code postal) et fais un releve de CHAQUE ancienne commande du client (numero, date, produit, toutes les options, quantites, adresse de livraison, fichier) ; verifie que la commande de reference concerne bien le MEME etablissement (meme ville, meme adresse) et signale toute difference avec le devis et le fichier du serveur ; montre ce releve au graphiste et attends sa validation avant de remplir le panier. \
 Ecris TOUT en francais, y compris le champ description de chaque commande (Bash, PowerShell) et tes listes de taches : Jordan les voit en direct. \
 Avant de terminer ton tour, arrete les serveurs que tu as lances en arriere-plan (ex. vite du simulateur).";
 
@@ -349,6 +352,16 @@ Relis les consignes communes de DossIzy (SKILL.md, chemin donne par le connecteu
         "args": [serveur.to_string_lossy()],
         "env": Value::Object(env_mcp),
     } } }))?;
+    // « Envoyer immédiatement » : après chaque action de l'IA, le connecteur lui glisse les messages urgents de l'utilisateur
+    // (connecteur plus ancien, sans ce script : l'IA lit les messages à la fin de son tour, comme avant)
+    let immediat = serveur.with_file_name("immediat.mjs");
+    let reglages = d.join("reglages.json");
+    if immediat.is_file() {
+        // commande lue par un shell (Git Bash sous Windows) : barres obliques et guillemets
+        let q = |p: &str| format!("\"{}\"", p.replace('\\', "/"));
+        let commande = format!("{} {} {}", q(&node), q(&immediat.to_string_lossy()), q(&dossier(id)?.to_string_lossy()));
+        ecrire_json(&reglages, &json!({ "hooks": { "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": commande, "timeout": 10 }] }] } }))?;
+    }
     let log = format!("tour_{ms}.jsonl");
     let sortie = fs::File::create(d.join(&log)).map_err(|x| x.to_string())?;
     let erreurs = fs::File::create(d.join(format!("tour_{ms}.err"))).map_err(|x| x.to_string())?;
@@ -359,6 +372,7 @@ Relis les consignes communes de DossIzy (SKILL.md, chemin donne par le connecteu
         .args(if reprise { ["--resume", sid.as_str()] } else { ["--session-id", sid.as_str()] })
         .args(["--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--permission-mode", "bypassPermissions"])
         .arg("--mcp-config").arg(&mcp)
+        .args(if immediat.is_file() { vec!["--settings".to_string(), reglages.to_string_lossy().to_string()] } else { vec![] })
         .args(["--disallowedTools", "Bash(git push:*)", "Bash(git commit:*)"])
         .arg("--append-system-prompt").arg(&regles)
         .stdin(Stdio::null()).stdout(sortie).stderr(erreurs)

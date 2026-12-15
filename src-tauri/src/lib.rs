@@ -13,6 +13,8 @@ mod atelier_consignes;
 mod atelier_outils;
 mod atelier_compte;
 mod atelier_poste;
+mod atelier_navigateur;
+mod atelier_navigateur_vue;
 mod batizy;
 mod ressources;
 mod verif;
@@ -804,6 +806,7 @@ pub fn run() {
             atelier::atelier_creer,
             atelier::atelier_lire,
             atelier::atelier_entree,
+            atelier::atelier_immediat,
             atelier::atelier_deposer_photo,
             atelier::atelier_image,
             atelier_claude::atelier_claude_etat,
@@ -834,6 +837,11 @@ pub fn run() {
             atelier_outils::atelier_outils_tester,
             atelier_compte::atelier_compte_etat,
             atelier_poste::atelier_poste_verifier,
+            atelier_navigateur::atelier_navigateur,
+            atelier_navigateur_vue::atelier_navigateur_vues,
+            atelier_navigateur_vue::atelier_navigateur_vue_placer,
+            atelier_navigateur_vue::atelier_navigateur_vue_action,
+            atelier_navigateur_vue::atelier_navigateur_vue_remplir,
             atelier_compte::atelier_compte_connecter,
             atelier_compte::atelier_compte_deconnecter,
             atelier_compte::atelier_compte_jeton_ouvrir,
@@ -890,6 +898,8 @@ pub fn run() {
             ressources::extraire_entree
         ])
         .setup(|app| {
+            // navigateur intégré de DossIzy : battement + demandes du connecteur (vues web dans la fenêtre principale)
+            atelier_navigateur_vue::demarrer(app.handle().clone());
             // Créer le menu du tray
             let quit_item = MenuItem::with_id(app, "quit", "Quitter GraphiDesk", true, None::<&str>)?;
             let show_item = MenuItem::with_id(app, "show", "Afficher", true, None::<&str>)?;

@@ -300,3 +300,32 @@ Règle : pour du code contenant des échappements, utiliser l'outil Edit, ou un 
 - Règle : remplacer une fonction par ses BORNES EXACTES (début de la fonction → son `}` de fin) et vérifier par assertion que
   le bloc supprimé ne contient aucune autre fonction ; après l'édition, `diff` avec la version d'avant et compter les lignes.
   Un fichier non suivi par git se sauvegarde AVANT toute édition par script.
+
+## Déplacer un outil : essayer TOUS les modes qui l'utilisent (14/12/2026)
+- Erreur : le connecteur a déménagé dans le pack (11/12) et n'a été essayé qu'en mode « Mon PC ». En mode « Ma VM », l'agent
+  n'autorisait que l'ancien emplacement : tous les travaux Adobe refusés, découvert par Jordan sur un vrai dossier (ECOPUB).
+- Règle : après tout changement de chemin, relancer un script dans chaque logiciel, un montage de BAT et un export PDF, sur le PC
+  ET dans la VM, Adobe fermé au départ (le démarrage à froid cachait aussi l'alerte graphique de Photoshop).
+
+## 14/12/2026 — Dossier DossIzy créé à la main : droits d'accès de la VM perdus (RIA FR10563)
+- **Erreur** : dossier préparé dans un répertoire temporaire puis DÉPLACÉ (`os.rename`) dans `Documents\GraphiDesk\batizy`. Un déplacement sur le même disque garde les droits d'origine : le compte `dossizy-vm` n'avait pas accès, et tous les scripts Adobe étaient refusés (« accès refusé » sur `scripts\`).
+- **Règle** : créer ou COPIER directement dans la racine DossIzy (les droits s'héritent), `demande.json` écrit en dernier. Sinon `icacls <dossier> /reset /T`, et contrôler que `dossizy-vm` apparaît.
+- **Règle** : avant d'annoncer un dossier prêt, vérifier un vrai script InDesign dans la VM, pas seulement que l'IA a démarré.
+- **Règle** : pour une reprise, chercher le devis et les notes FreshProcess AVANT de laisser l'IA poser une question à Jordan (ses réponses y étaient : 800 x 2000 vendu, devis signé).
+
+## 14/12/2026 — FAB SQ Craponne : Illustrator figé par la copie entre documents
+- **Erreur** : `pageItem.duplicate()` vers un AUTRE document + fermeture de la source a figé Illustrator (VM puis PC de Jordan, 0 % CPU). 25 min perdues, et j'ai d'abord cru à la VM.
+- **Règle** : jamais de copie d'un document à l'autre par script ; travailler dans une copie du fichier, ou produire la FAB en Python (PyMuPDF + fontTools) : 1 s, textes en tracés depuis les polices incorporées, CMJN et CutContour exacts.
+- **Règle** : un contrôle chiffré « 0 écart » ne suffit pas : mon premier filtre effaçait les textes fins. Toujours regarder l'image finale en entier (il manquait des lignes entières du panneau sécurité).
+- **Règle** : délai dépassé deux fois = changer de méthode tout de suite, et dire à Jordan où on en est.
+
+## Rust : `if let` sur un Mutex garde le verrou pendant tout le bloc (15/12/2026, navigateur intégré)
+- `if let Some(v) = VERROU.lock()...cloned() { ... VERROU.lock() ... }` : le garde temporaire du `if let` vit jusqu'à la fin
+  du bloc → second `lock()` = blocage définitif du fil (GraphiDesk ne répondait plus aux demandes du connecteur).
+- Règle : copier d'abord dans une variable (`let x = VERROU.lock()...cloned();`), PUIS tester. Vérifié par deux ouvertures
+  successives de la même vue.
+
+## Langue : rechute en anglais après des captures d'aperçu (15/12/2026)
+- Erreur : plusieurs messages intermédiaires et le compte rendu final écrits en anglais après une série d'aperçus navigateur.
+- Règle : AVANT chaque message (même une phrase entre deux outils), le relire et vérifier qu'il est en français. Les longues
+  séries d'outils (aperçu, captures, tests) sont le moment à risque : y faire particulièrement attention.

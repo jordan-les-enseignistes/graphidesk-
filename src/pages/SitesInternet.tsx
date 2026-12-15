@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { definirMotDePasse, lireMotDePasse } from "@/lib/sitesInternet";
 import { useAuthStore } from "@/stores/authStore";
 import { useEffectiveRole } from "@/hooks/useEffectiveRole";
 import type { SiteInternet, SiteInternetInsert, SiteInternetUpdate } from "@/types";
@@ -31,6 +32,13 @@ function normalizeText(text: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+// Mots de passe : rangés dans le coffre chiffré de Supabase (Jordan, 15/12/2026). Jamais lus avec la liste : un mot de passe
+// n'est lu qu'à la demande (Afficher, Copier, Modifier), par une fonction qui vérifie les droits et note la consultation.
+type FicheSite = SiteInternet & { a_mot_de_passe?: boolean };
+const COLONNES = "id, nom, url, identifiant, notes, categorie, ordre, created_by, updated_by, created_at, updated_at, a_mot_de_passe";
+
+type SaisieSite = Omit<SiteInternetInsert, "created_by" | "mot_de_passe"> & { mot_de_passe?: string | null; mdpModifie?: boolean };
+
 // Hook pour récupérer les sites
 function useSitesInternet() {
   return useQuery({
@@ -38,13 +46,13 @@ function useSitesInternet() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sites_internet")
-        .select("*")
+        .select(COLONNES)
         .order("categorie", { ascending: true, nullsFirst: false })
         .order("ordre", { ascending: true })
         .order("nom", { ascending: true });
 
       if (error) throw error;
-      return data as SiteInternet[];
+      return (data ?? []).map((s) => ({ ...(s as object), mot_de_passe: null })) as FicheSite[];
     },
   });
 }
@@ -55,14 +63,16 @@ function useCreateSite() {
   const profile = useAuthStore((state) => state.profile);
 
   return useMutation({
-    mutationFn: async (site: Omit<SiteInternetInsert, "created_by">) => {
+    mutationFn: async (site: SaisieSite) => {
+      const { mot_de_passe, mdpModifie: _m, ...reste } = site;
       const { data, error } = await supabase
         .from("sites_internet")
-        .insert({ ...site, created_by: profile?.id })
-        .select()
+        .insert({ ...reste, created_by: profile?.id })
+        .select("id")
         .single();
 
       if (error) throw error;
+      if (mot_de_passe) await definirMotDePasse(data.id, mot_de_passe);
       return data;
     },
     onSuccess: () => {
@@ -81,15 +91,16 @@ function useUpdateSite() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, ...updates }: SiteInternetUpdate & { id: string }) => {
+    mutationFn: async ({ id, mot_de_passe, mdpModifie, ...updates }: SaisieSite & { id: string }) => {
       const { data, error } = await supabase
         .from("sites_internet")
-        .update(updates)
+        .update(updates as SiteInternetUpdate)
         .eq("id", id)
-        .select()
+        .select("id")
         .single();
 
       if (error) throw error;
+      if (mdpModifie) await definirMotDePasse(id, mot_de_passe ?? "");
       return data;
     },
     onSuccess: () => {
@@ -133,7 +144,7 @@ function SiteModal({
 }: {
   site?: SiteInternet;
   onClose: () => void;
-  onSave: (data: SiteInternetInsert | (SiteInternetUpdate & { id: string })) => void;
+  onSave: (data: SaisieSite | (SaisieSite & { id: string })) => void;
   isLoading: boolean;
   existingCategories: string[];
 }) {
@@ -141,10 +152,18 @@ function SiteModal({
     nom: site?.nom || "",
     url: site?.url || "",
     identifiant: site?.identifiant || "",
-    mot_de_passe: site?.mot_de_passe || "",
+    mot_de_passe: "",
     notes: site?.notes || "",
     categorie: site?.categorie || "",
   });
+  const [mdpInitial, setMdpInitial] = useState("");
+  const fiche = site as FicheSite | undefined;
+  useEffect(() => {
+    if (!fiche?.id || !fiche.a_mot_de_passe) return;
+    lireMotDePasse(fiche.id, "Modification de la fiche")
+      .then((m) => { setMdpInitial(m); setFormData((f) => ({ ...f, mot_de_passe: m })); })
+      .catch(() => toast.error("Mot de passe illisible : il ne sera pas modifié"));
+  }, [fiche?.id, fiche?.a_mot_de_passe]);
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategory, setNewCategory] = useState("");
 
@@ -157,7 +176,7 @@ function SiteModal({
 
     // Si on ajoute une nouvelle catégorie
     const finalCategorie = showNewCategory ? newCategory.trim() : formData.categorie;
-    const dataToSave = { ...formData, categorie: finalCategorie || null };
+    const dataToSave = { ...formData, categorie: finalCategorie || null, mdpModifie: formData.mot_de_passe !== mdpInitial };
 
     if (site?.id) {
       onSave({ id: site.id, ...dataToSave });
@@ -338,6 +357,14 @@ function SiteCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [mdp, setMdp] = useState<string | null>(null);
+  const fiche = site as FicheSite;
+  const motDePasse = async (motif: string) => {
+    if (mdp !== null) return mdp;
+    const m = await lireMotDePasse(fiche.id, motif);
+    setMdp(m);
+    return m;
+  };
 
   const copyToClipboard = async (text: string, label: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -371,7 +398,7 @@ function SiteCard({
     onDelete();
   };
 
-  const hasDetails = site.identifiant || site.mot_de_passe || site.notes;
+  const hasDetails = site.identifiant || fiche.a_mot_de_passe || site.notes;
 
   return (
     <div
@@ -439,7 +466,7 @@ function SiteCard({
           )}
 
           {/* Identifiants */}
-          {(site.identifiant || site.mot_de_passe) && (
+          {(site.identifiant || fiche.a_mot_de_passe) && (
             <div className="space-y-2">
               {site.identifiant && (
                 <div className="flex items-center justify-between gap-2">
@@ -459,17 +486,18 @@ function SiteCard({
                 </div>
               )}
 
-              {site.mot_de_passe && (
+              {fiche.a_mot_de_passe && (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm text-gray-500 dark:text-slate-400">Mot de passe:</span>
                   <div className="flex items-center gap-1">
                     <code className="text-sm bg-gray-100 dark:bg-slate-700 dark:text-slate-200 px-2 py-0.5 rounded font-mono">
-                      {showPassword ? site.mot_de_passe : "••••••••"}
+                      {showPassword && mdp !== null ? mdp : "••••••••"}
                     </code>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setShowPassword(!showPassword);
+                        if (showPassword) { setShowPassword(false); return; }
+                        motDePasse("Affichage").then(() => setShowPassword(true)).catch(() => toast.error("Impossible de lire le mot de passe"));
                       }}
                       className="p-1 text-gray-400 hover:text-gray-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
                       title={showPassword ? "Masquer" : "Afficher"}
@@ -481,7 +509,10 @@ function SiteCard({
                       )}
                     </button>
                     <button
-                      onClick={(e) => copyToClipboard(site.mot_de_passe!, "Mot de passe", e)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        motDePasse("Copie").then((m) => copyToClipboard(m, "Mot de passe", e)).catch(() => toast.error("Impossible de lire le mot de passe"));
+                      }}
                       className="p-1 text-gray-400 hover:text-gray-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
                       title="Copier"
                     >
@@ -561,16 +592,16 @@ export default function SitesInternet() {
       )
     : {};
 
-  const handleSave = (data: SiteInternetInsert | (SiteInternetUpdate & { id: string })) => {
+  const handleSave = (data: SaisieSite | (SaisieSite & { id: string })) => {
     if ("id" in data && data.id) {
-      updateSite.mutate(data as SiteInternetUpdate & { id: string }, {
+      updateSite.mutate(data as SaisieSite & { id: string }, {
         onSuccess: () => {
           setModalOpen(false);
           setEditingSite(undefined);
         },
       });
     } else {
-      createSite.mutate(data as SiteInternetInsert, {
+      createSite.mutate(data as SaisieSite, {
         onSuccess: () => {
           setModalOpen(false);
         },

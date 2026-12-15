@@ -16,8 +16,9 @@ const ecrire = (f, t) => fs.writeFileSync(f, "﻿" + t, "utf8");
 ecrire(path.join(AUTORISE, "echo.ps1"), 'param([string]$A, [string]$B)\nWrite-Output "bonjour é : [$A] [$B]"\n[Console]::Error.WriteLine("sur stderr")\nexit 3\n');
 ecrire(path.join(AUTORISE, "long.ps1"), "Start-Sleep -Seconds 30\n");
 ecrire(path.join(AILLEURS, "interdit.ps1"), 'Write-Output "ne doit jamais tourner"\n');
-const AGENT = path.resolve("..", "vm", "agent-vm.ps1");
-const agent = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", AGENT, "-File", path.join(RACINE, "_vm"), "-Racines", AUTORISE, "-SansLecteurs"], { stdio: "ignore", windowsHide: true });
+const PACK = path.join(RACINE, "pack", "connecteur");   // jamais créé : la VM ne voit pas ce dossier
+const AGENT = process.env.DOSSIZY_AGENT_TEST || path.resolve("..", "vm", "agent-vm.ps1");
+const agent = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", AGENT, "-File", path.join(RACINE, "_vm"), "-Racines", AUTORISE, "-Connecteur", PACK, "-SansLecteurs"], { stdio: "ignore", windowsHide: true });
 const local = (f, args) => new Promise((ok) => execFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f, ...args], { encoding: "utf8", windowsHide: true },
   (err, stdout, stderr) => ok({ code: err ? err.code : 0, stdout, stderr })));
 
@@ -43,6 +44,17 @@ test("script hors des dossiers autorisés : refusé, jamais exécuté", async ()
   assert.equal(v.code, 1); assert.match(v.stderr, /refusé/); assert.doesNotMatch(v.stdout, /jamais tourner/);
   const v2 = await psVm(RACINE, path.join(AUTORISE, "..", "ailleurs", "interdit.ps1"), [], 20_000, { attente: 150 });
   assert.match(v2.stderr, /refusé/);
+});
+
+test("lanceur nommé par le pack d'outils (panne du 14/12/2026) : ramené au dossier autorisé, arguments compris, sans rien ouvrir de plus", async () => {
+  const v = await psVm(RACINE, path.join(PACK, "outils", "echo.ps1"), [path.join(PACK, "outils", "x y.jsx"), "simple"], 20_000, { attente: 150 });
+  assert.equal(v.code, 3, v.stderr);
+  assert.ok(v.stdout.includes(`[${path.join(AUTORISE, "x y.jsx")}] [simple]`), v.stdout);
+  // sortir du dossier par « .. », ou un autre dossier du pack : toujours refusé
+  for (const f of [PACK + "\\outils\\..\\ailleurs\\interdit.ps1", path.join(PACK, "autre", "interdit.ps1")]) {
+    const r = await psVm(RACINE, f, [], 20_000, { attente: 150 });
+    assert.equal(r.code, 1); assert.match(r.stderr, /refusé/);
+  }
 });
 
 test("demande que DossIzy n'attend plus (échéance passée) : jamais exécutée", async () => {

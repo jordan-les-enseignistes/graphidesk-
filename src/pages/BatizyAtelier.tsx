@@ -13,7 +13,7 @@ import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { ExternalLink,
   AlertTriangle, Archive, BarChart3, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock, Copy, Eye, FileText, FolderKanban, FolderOpen, HelpCircle,
-  FileImage, Hammer, Hourglass, ImagePlus, LayoutDashboard, Laptop, Loader2, Mic, Phone, Server, Upload, Mail, Moon, PanelRight, PencilLine, Plus, RotateCcw, Search, Send, Settings, ShieldCheck, Sparkles, Square, Sun, X,
+  FileImage, Hammer, Hourglass, ImagePlus, LayoutDashboard, Laptop, Loader2, Mic, Phone, Server, Upload, Mail, Moon, PanelRight, PencilLine, Plus, RotateCcw, Search, Send, Settings, ShieldCheck, Sparkles, Square, Sun, X, Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { TexteLiens } from "@/components/batizy/TexteLiens";
@@ -30,11 +30,12 @@ import { useHasPermission } from "@/hooks/useHasPermission";
 import { APPUI, BOUTON_PRINCIPAL, BOUTON_SECONDAIRE, CARTE, FIGTREE, LogoBatizy, MONO, NomDossizy, SORA, useThemeBatizy } from "@/components/batizy/theme";
 import { PanneauStatistiques } from "@/components/batizy/Statistiques";
 import { FenetreCompte, FenetreOutils, PanneauReglages, type OngletReglages } from "@/components/batizy/Reglages";
+import { PanneauNavigateur, PastilleNavigateur, useNavigateurIntegre } from "@/components/batizy/PanneauNavigateur";
 import { etatCompte } from "@/lib/batizy/compte";
 import { etatOutils, type EtatOutils } from "@/lib/batizy/outils";
 import { compteAClasser, ecrireLaissezPasser, envoyerPropositions, exporterPreferences, synchroniserConsignes } from "@/lib/batizy/consignes";
 import {
-  ETAPES_ATELIER, LIBELLE_STATUT, MODELES_BAT, arreterClaude, fabFaite, derniereVersion, estCachee, refabriquer, noterDevisRefab, REF_COMMANDE, creerSession, deposerPhoto, derniereLigne, duree, envoyerEntree, etatClaude, etatGlobal,
+  ETAPES_ATELIER, LIBELLE_STATUT, MODELES_BAT, arreterClaude, fabFaite, derniereVersion, estCachee, refabriquer, noterDevisRefab, REF_COMMANDE, creerSession, deposerPhoto, derniereLigne, duree, envoyerEntree, envoyerMaintenant, etatClaude, etatGlobal,
   imageLocale, lancerClaude, lirePieces, detecterLivrables, etapesOrdonnees, estSuite, etatRelance, relanceFaite, texteRelance, enMairie, fixerMairie, libelleMairie, seuilRelance, copierPourFreshProcess, surCopieFreshProcess, envoiEnClair, deposerPiece, devisDolibarr, refDolibarr, type DevisDolibarrDossizy, estImage, groupeDossier, lireSession, listerSessions, archiverSession, attenteClient, batParti, attendVisite, changerChemin, derniereActivite, infoRelance, lierDossier, livrablesCites, mo, placeSession, renommerSession, suiviLire, suiviNoter, nomDepuisChemin, quiSurEtape, recapDossier, tempsDossier, ticClaude, titreEtape, type Entree, type EtapeSession,
   type EtatClaude, type EtatSession, type IdEtape, type LecturePieces, type LivrableDetecte, type ModeleBat, type QuestionSession, type ResumeSession, type StatutEtape, type TempsDossier, type TourClaude, type TypeEntree,
 } from "@/lib/batizy/atelier";
@@ -44,6 +45,13 @@ const dicter = () => invoke("atelier_dictee").catch((e) => toast.error(`Dictée 
 
 /** Réveille Claude tout de suite après une action (sinon la boucle de l'interface s'en charge en 3 s) */
 const reveiller = () => { void ticClaude().catch(() => undefined); };
+
+/** Copie le texte de la relance à faire, et dit quoi faire du lien du BAT */
+const copierRelance = async (r: ResumeSession) => {
+  const { texte, conseil } = texteRelance(r);
+  await copierPourFreshProcess(texte);
+  toast.success("Texte de relance copié", conseil ? { description: conseil, duration: 8000 } : undefined);
+};
 
 const CLE_RACINE = "graphidesk_verif_racine_serveur";
 const racineServeur = () => { try { return localStorage.getItem(CLE_RACINE) || "Z:\\"; } catch { return "Z:\\"; } };
@@ -606,9 +614,9 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
   // reste collé en bas quand de nouveaux messages arrivent (sauf si on est remonté lire l'historique)
   useEffect(() => { const f = fil.current; if (f && enBas.current) f.scrollTop = f.scrollHeight; }, [elements.length, etat?.session?.maj, cible, photos.length]);
 
-  const envoyer = async (e: { type: TypeEntree; etape?: string; question?: string; texte?: string; photos?: string[] }, ok?: string) => {
+  const envoyer = async (e: { type: TypeEntree; etape?: string; question?: string; texte?: string; photos?: string[] }, ok?: string, immediat = false) => {
     setEnvoi(true);
-    try { await envoyerEntree(id, e); if (ok) toast.success(ok); enBas.current = true; reveiller(); await charger(); return true; }
+    try { const eid = await envoyerEntree(id, e); if (immediat) await envoyerMaintenant(id, [eid]); if (ok) toast.success(ok); enBas.current = true; reveiller(); await charger(); return true; }
     catch (err) { toast.error(String(err)); return false; } finally { setEnvoi(false); }
   };
   // « Coller » une capture n'importe où dans la conversation : elle est jointe au prochain message (la zone de saisie gère son propre collage)
@@ -638,7 +646,11 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
       saisie.current?.focus();
     } catch (err) { toast.error("Fichier non déposé : " + String(err)); } finally { setEnvoi(false); }
   };
-  const envoyerSaisie = async () => {
+  // « Envoyer immédiatement » (Jordan, 14/12/2026) : l'IA le reçoit entre deux actions, sans attendre la fin de son tour
+  const transmettre = async (eid: string) => {
+    try { await envoyerMaintenant(id, [eid]); await charger(); } catch (err) { toast.error(String(err)); }
+  };
+  const envoyerSaisie = async (immediat = false) => {
     if (!texte.trim() && !photos.length && !fichiers.length) return;
     const type: TypeEntree = cible ? "correction" : photos.length && !texte.trim() && !fichiers.length ? "photo" : "message";
     const joints = fichiers.length ? `${texte.trim() ? "\n\n" : ""}Fichiers joints (dossier « pieces » de la session) : ${fichiers.join(" ; ")}` : "";
@@ -650,7 +662,7 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
       if (etat?.session?.etapes.find((x) => x.id === etape)?.active) continue;
       try { await envoyerEntree(id, { type: "demande", etape }); } catch (err) { toast.error(String(err)); return; }
     }
-    if (await envoyer({ type, etape: cible ?? undefined, texte: texte.trim() + joints, photos })) {
+    if (await envoyer({ type, etape: cible ?? undefined, texte: texte.trim() + joints, photos }, undefined, immediat)) {
       if (type === "correction" && cible === "fab" && lienVerif.current)
         ajouterAttenteDossizy({ ...lienVerif.current, sessionId: id, depuis: new Date().toISOString() });
       lienVerif.current = null;
@@ -822,7 +834,7 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
                     {(() => { const i = infoRelance(resume); return i && <span className="flex items-center gap-1.5 text-[13.5px]"><CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--vz-ok)]" /><span><b className="text-[var(--vz-ok)]">{i.fait}</b> · {i.suite}</span></span>; })()}
                     <div className="flex flex-wrap gap-2">
                       {/* demande déposée par nous : pas de texte pour le client (c'est nous qui suivons la mairie) */}
-                      {!(rl.mairie && resume.mairie === "nous") && <button type="button" onClick={() => void copierPourFreshProcess(texteRelance(rl.numero, rl.depuis, resume.demande.dossier.nom, rl.mairie)).then(() => toast.success("Texte de relance copié"))} className={PETIT_BOUTON}><Copy className="w-4 h-4" /> Copier un texte de relance</button>}
+                      {!(rl.mairie && resume.mairie === "nous") && <button type="button" onClick={() => void copierRelance(resume)} className={PETIT_BOUTON}><Copy className="w-4 h-4" /> Copier un texte de relance</button>}
                       <button type="button" onClick={() => void noterRelance(resume, "mail", moi, queryClient).then(() => onArchive())} className={PETIT_BOUTON}><Mail className="w-4 h-4" /> {rl.mairie ? "Fait par mail" : "Relancé par mail"}</button>
                       <button type="button" onClick={() => void noterRelance(resume, "téléphonique", moi, queryClient).then(() => onArchive())} className={PETIT_BOUTON}><Phone className="w-4 h-4" /> {rl.mairie ? "Fait par téléphone" : "Relancé par téléphone"}</button>
                     </div>
@@ -977,7 +989,16 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
                   ))}
                 </div>
               )}
-              {!e.lue && <span className="block mt-1 text-[11.5px] text-[var(--vz-muted)]">pas encore lu par DossIzy</span>}
+              {!e.lue && (
+                <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--vz-muted)]" aria-live="polite">
+                  {!actif ? "pas encore lu par DossIzy" : e.immediat === "transmis" ? "transmis : DossIzy est en train de le prendre en compte" : e.immediat ? "envoyé : DossIzy le lit dès la fin de son action en cours" : <>
+                    DossIzy le lira à la fin de son travail en cours
+                    <button type="button" onClick={() => void transmettre(e.id)} className={`${APPUI} inline-flex items-center gap-1 rounded-lg border border-[var(--vz-border)] bg-[var(--vz-surface)] px-2 py-1 font-semibold text-[var(--vz-accent-hi)] hover:border-[var(--vz-accent-hi)]`}>
+                      <Zap className="w-3.5 h-3.5" /> Envoyer immédiatement
+                    </button>
+                  </>}
+                </span>
+              )}
             </Bulle>
           );
         })}
@@ -1070,7 +1091,7 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
                   if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); choisirLivrable(proposes[Math.min(mention.i, proposes.length - 1)].id); return; }
                   if (e.key === "Escape") { e.preventDefault(); setMention(null); return; }
                 }
-                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void envoyerSaisie(); }
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void envoyerSaisie(actif && (e.ctrlKey || e.metaKey)); }
               }}
               onPaste={(e) => { const f = Array.from(e.clipboardData.files); if (f.length) { e.preventDefault(); void ajouterPhotos(f); } }}
               placeholder={cible ? `Qu'est-ce qui ne va pas ? (page, élément, ce que tu attends à la place)` : "Écris à DossIzy, @ pour citer un livrable, colle une capture…"}
@@ -1082,13 +1103,20 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
                 <Square className="w-4 h-4 fill-current" />
               </button>
             )}
-            <button type="button" disabled={envoi || (!texte.trim() && !photos.length && !fichiers.length)} onClick={() => void envoyerSaisie()} className={BOUTON_PRINCIPAL + " min-h-[40px] px-4 text-[14px]"}>
+            {actif && (
+              <button type="button" disabled={envoi || (!texte.trim() && !photos.length && !fichiers.length)} onClick={() => void envoyerSaisie(true)} className={PETIT_BOUTON + " min-h-[40px]"}
+                title="DossIzy le lit dès la fin de son action en cours, sans attendre la fin de son travail (Ctrl + Entrée)">
+                <Zap className="w-4 h-4" /> Immédiatement
+              </button>
+            )}
+            <button type="button" disabled={envoi || (!texte.trim() && !photos.length && !fichiers.length)} onClick={() => void envoyerSaisie()} className={BOUTON_PRINCIPAL + " min-h-[40px] px-4 text-[14px]"}
+              title={actif ? "DossIzy le lira à la fin de son travail en cours" : undefined}>
               <Send className="w-4 h-4" /> Envoyer
             </button>
           </div>
         </div>
         <p className="m-0 mt-1.5 px-1 text-[12px] text-[var(--vz-muted)]">
-          Entrée pour envoyer, Maj + Entrée pour aller à la ligne · Ctrl+D pour dicter · @ pour citer un livrable (ex. « @BAT mairie ») · les photos restent sur ce PC{nonLues ? ` · ${nonLues} message(s) pas encore lu(s) par DossIzy` : ""}
+          Entrée pour envoyer{actif ? ", Ctrl + Entrée pour envoyer immédiatement" : ""}, Maj + Entrée pour aller à la ligne · Ctrl+D pour dicter · @ pour citer un livrable (ex. « @BAT mairie ») · les photos restent sur ce PC{nonLues ? ` · ${nonLues} message(s) pas encore lu(s) par DossIzy` : ""}
         </p>
       </div>
 
@@ -1962,7 +1990,7 @@ function Accueil({ prenom, sessions, occupes, onOuvrir, onNouveau, onChange }: {
                     </span>
                   </button>
                   <span className="flex gap-2">
-                    {!(e.mairie && r.mairie === "nous") && <button type="button" onClick={() => void copierPourFreshProcess(texteRelance(e.numero, e.depuis, r.demande.dossier.nom, e.mairie)).then(() => toast.success("Texte de relance copié"))} className={PETIT_BOUTON}><Copy className="w-4 h-4" /> Copier le texte</button>}
+                    {!(e.mairie && r.mairie === "nous") && <button type="button" onClick={() => void copierRelance(r)} className={PETIT_BOUTON}><Copy className="w-4 h-4" /> Copier le texte</button>}
                     <button type="button" onClick={() => void noterRelance(r, "mail", moi, queryClient).then(onChange)} className={PETIT_BOUTON}><Mail className="w-4 h-4" /> {e.mairie ? "Fait par mail" : "Relancé par mail"}</button>
                     <button type="button" onClick={() => void noterRelance(r, "téléphonique", moi, queryClient).then(onChange)} className={PETIT_BOUTON}><Phone className="w-4 h-4" /> {e.mairie ? "Fait par téléphone" : "Relancé par téléphone"}</button>
                   </span>
@@ -2294,6 +2322,7 @@ export default function BatizyAtelier({ actif }: { actif: boolean }) {
   const [alerteCompte, setAlerteCompte] = useState(false);
   const [aClasser, setAClasser] = useState(0);   // pastille du bouton Réglages : règles apprises à classer / à valider  // compte Claude du profil DossIzy pas connecté : fenêtre à l'ouverture
 
+  const nav = useNavigateurIntegre();   // navigateur intégré : sites ouverts par DossIzy, réduit / scindé / plein écran
   const [occupes, setOccupes] = useState<string[]>([]);   // dossiers sur lesquels DossIzy travaille (plusieurs en même temps)
   // boucle de l'Atelier : réveille Claude si un dossier l'attend (nouveau dossier, action de l'utilisateur), puis rafraîchit la liste
   const charger = useCallback(async () => {
@@ -2487,6 +2516,8 @@ export default function BatizyAtelier({ actif }: { actif: boolean }) {
         </div>
       </aside>
 
+      <div className="relative flex-1 min-w-0 h-full flex">
+      <div className={`${nav.vues.length > 0 && nav.disposition === "plein" ? "hidden" : "flex"} flex-1 min-w-0 h-full`}>
       {reglages ? (
         <PanneauReglages key={ongletReglages} ongletInitial={ongletReglages} theme={theme} onBasculerTheme={basculer} onFermer={() => setReglages(false)} />
       ) : stats ? (
@@ -2509,6 +2540,13 @@ export default function BatizyAtelier({ actif }: { actif: boolean }) {
           )}
         </>
       )}
+      </div>
+      {nav.vues.length > 0 && (
+        <PanneauNavigateur vues={nav.vues} actif={nav.actif} setActif={nav.setActif} disposition={nav.disposition}
+          setDisposition={nav.setDisposition} visible={actif} onFerme={() => void nav.charger()} />
+      )}
+      {nav.disposition === "reduit" && <PastilleNavigateur vues={nav.vues} setDisposition={nav.setDisposition} />}
+      </div>
     </div>
     </VersionImages.Provider>
   );

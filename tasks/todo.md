@@ -1,3 +1,56 @@
+# Plan — DossIzy : navigateur dédié (comptes fournisseurs, FreshProcess, Dolibarr) — 15/12/2026
+
+**Demandeur** : Jordan. **But** : DossIzy retrouve seul les infos sur les sites (anciennes commandes Pixartprinting, FP, Dolibarr…),
+prépare le panier, et le graphiste n'a plus qu'à valider. Cas de test : O MY SUSHI (étiquettes Pixartprinting).
+**Exigences de Jordan** : chaque graphiste a SES connexions (son FP, son Dolibarr) ; plusieurs comptes possibles chez un même
+fournisseur ; « un truc costaud qui fonctionne parfaitement ». Rien publié : Bêta d'abord.
+
+## Choix techniques
+- [x] Moteur : `playwright-core` (déjà dans le connecteur) + navigateur du poste (Chrome, sinon Edge), **fenêtre visible**
+      (le graphiste voit ce que fait DossIzy et peut reprendre la main). Tourne sur le PC, jamais dans la VM.
+- [x] **Un compte = un profil de navigateur isolé** (cookies séparés) : `%USERPROFILE%\DossIzy-Outils\navigateur\<id>\`.
+      Registre `navigateur\comptes.json` : id, nom (« Pixartprinting — Les Enseignistes »), sites autorisés, page de départ,
+      dernière ouverture, `achats` (fournisseur) ou non (FreshProcess, Dolibarr). Rien n'est envoyé en ligne (cookies = secrets).
+- [ ] Propriétaire (id GraphiDesk) : PAS fait — hypothèse « un poste Windows = un graphiste », comme le compte Claude de DossIzy.
+- [x] Un profil = un seul Chrome : la fenêtre déjà ouverte est réutilisée (port enregistré) ; Chrome lancé hors de l'arbre de
+      processus de l'IA (survit à l'arrêt par GraphiDesk) ; arrêt forcé seulement si le processus est bien notre navigateur.
+
+## Garde-fous codés (pas seulement des consignes)
+- [x] Sites : navigation bloquée hors des domaines du compte (+ pages de connexion déclarées).
+- [x] Mots de passe / cartes : refus de saisir dans un champ mot de passe ou carte bancaire ; la connexion est faite par le graphiste.
+- [x] Achat : un SEUL contrôle pour tout ce qui clique ou valide (clic, téléchargement par bouton, dépôt par bouton, Entrée) →
+      l'outil répond « ARRÊT : panier prêt, au graphiste de valider ».
+- [x] Captcha VISIBLE / page de défi / connexion demandée → arrêt et main au graphiste (jamais de contournement) ; le badge
+      reCAPTCHA invisible et la mention « protégé par reCAPTCHA » ne bloquent pas. Pages « paiement » de Dolibarr lisibles.
+- [x] Journal de chaque action (adresse, clic, saisie) dans le dossier de la session.
+
+## Outils pour l'IA (module `tools/batizy-mcp/navigateur.mjs`, branché comme Street View)
+- [x] `navigateur_comptes` (liste + sites), `navigateur_ouvrir(compte, adresse)`, `navigateur_lire` (texte + éléments
+      repérés), `navigateur_cliquer`, `navigateur_saisir`, `navigateur_choisir`, `navigateur_televerser(fichier)`,
+      `navigateur_telecharger` (vers le dossier), `navigateur_capture`, `navigateur_fermer`.
+- [x] Consigne dans REGLES (atelier_claude.rs) + descriptions des outils. - [ ] SKILL.md commun : à proposer par le circuit des
+      consignes (validation de Jordan), après l'essai réel.
+
+## Écran GraphiDesk
+- [x] Réglages DossIzy › onglet « Navigateur » : comptes du graphiste (ajouter avec modèles FreshProcess / Dolibarr /
+      Pixartprinting, renommer, supprimer = effacer les cookies après confirmation), bouton « Se connecter » (ouvre la fenêtre
+      du compte sur sa page de connexion), état « connecté le … ».
+- [x] Commandes Rust `atelier_navigateur_*` (`atelier_navigateur.rs`), enregistrées dans `lib.rs`.
+
+## Vérification
+- [x] Tests automatiques sur une page locale : domaine interdit, champ mot de passe, bouton « Payer », captcha, deux comptes isolés
+      (`tools/batizy-mcp/tests/navigateur.test.mjs`, vrai serveur MCP + Chrome invisible) — connecteur 21/21.
+- [x] Aperçu de l'onglet (mockIPC : liste, ajout prérempli, confirmation de suppression) ; tsc et cargo check OK.
+- [ ] Essai réel : Jordan se connecte à Pixartprinting ; DossIzy retrouve les commandes O My Sushi et prépare le panier, sans payer.
+
+## Revue (15/12/2026)
+- Moteur : un Chrome (ou Edge) lancé À PART par compte (profil `DossIzy-Outils\navigateur\profils\<id>`, port de pilotage sur
+  127.0.0.1), DossIzy s'y branche (CDP) : la fenêtre survit à la fin de son tour (le graphiste valide le panier dedans) et le
+  bouton « Se connecter » ouvre le même navigateur. Garde-fous dans `navigateur-moteur.mjs` / `navigateur.mjs`.
+- Limite connue : le port de pilotage local est accessible aux autres programmes du poste pendant que la fenêtre est ouverte.
+- Relecture : 3 failles corrigées avant livraison (garde-fou d'achat contournable par téléchargement / dépôt / Entrée ; faux
+  captcha sur la mention reCAPTCHA ; taskkill sur un pid non vérifié). Liste de mots d'achat à confronter au vrai Pixartprinting.
+
 # Plan — FabRik : Lettres relief PVC rétroéclairées sur entretoises
 
 **Demandeur** : Jordan

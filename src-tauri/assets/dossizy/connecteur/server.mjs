@@ -11,6 +11,7 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import * as S from "./session.mjs";
 import { enregistrerStreetView } from "./streetview.mjs";
+import { enregistrerNavigateur } from "./navigateur.mjs";
 
 import * as VM from "./vm.mjs";
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -532,5 +533,8 @@ return out.join("\\n");`;
 
 // Street View (alpha) : retrouver la façade, se déplacer dans la rue, choisir l'année, regarder en HD
 enregistrerStreetView(serveur, { py, texte, image, repondre, proteger, S });
+
+// Navigateur DossIzy : sites fournisseurs / FreshProcess / Dolibarr avec les connexions du graphiste ; il commande et paie lui-même
+enregistrerNavigateur(serveur, { texte, image, repondre, proteger, S });
 
 await serveur.connect(new StdioServerTransport());

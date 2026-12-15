@@ -18,15 +18,17 @@ param(
   [string]$ProfilHote = "C:\Users\neauj",   # profil Windows du PC : la VM voit les mêmes chemins (liens de 4-dans-la-vm.ps1)
   [string]$File = "",
   [string[]]$Racines = @(),
+  [string]$Connecteur = "",                 # connecteur du pack d'outils (DossIzy-Outils\connecteur) tel que DossIzy le nomme
   [hashtable]$Lecteurs = @{ "X:" = "\\192.168.10.199\Syno-prestataires"; "Y:" = "\\192.168.10.199\Syno-public"; "Z:" = "\\192.168.10.199\Syno-dossiers" },
   [string]$SourceKit = "\\192.168.250.1\DossIzy-Kit",
   [switch]$SansLecteurs
 )
 $ErrorActionPreference = "Stop"
-$VERSION = "1.1"
+$VERSION = "1.2"
 if (-not $File) { $File = Join-Path $ProfilHote "Documents\GraphiDesk\batizy\_vm" }
 if (-not $Racines) { $Racines = @((Join-Path $ProfilHote "Desktop\DEVELOPPEMENT\ACTIF\graphidesk\tools\batizy-mcp\outils"),
                                   (Join-Path $ProfilHote "Desktop\DEVELOPPEMENT\ACTIF\graphidesk\src-tauri\assets\batizy")) }
+if (-not $Connecteur) { $Connecteur = Join-Path $ProfilHote "DossIzy-Outils\connecteur" }
 New-Item -ItemType Directory -Force -Path $File | Out-Null
 $journal = Join-Path $File "agent_journal.txt"
 function Noter([string]$t) { try { Add-Content -LiteralPath $journal -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $t) -Encoding UTF8 } catch {} }
@@ -132,6 +134,18 @@ function Battement([string]$etat, [string]$demande = $null) {
   Move-Item -LiteralPath $tmp -Destination (Join-Path $File "agent.json") -Force
 }
 
+# Depuis le pack d'outils (11/12/2026), DossIzy nomme ses lanceurs « DossIzy-Outils\connecteur\... », un dossier que la VM ne voit
+# pas : on les ramène aux MÊMES fichiers des dossiers autorisés (-Racines). Aucun dossier de plus n'est ouvert, et Autorise
+# contrôle toujours le chemin obtenu. Vaut aussi pour les arguments (moteur.jsx du montage de BAT). Panne du 14/12/2026.
+function Traduire([string]$chemin) {
+  $paires = @(@("outils", 0), @("assets-batizy", 1))
+  foreach ($p in $paires) {
+    $de = (Join-Path $Connecteur $p[0]) + '\'
+    if ($p[1] -lt $Racines.Count -and $chemin.StartsWith($de, [StringComparison]::OrdinalIgnoreCase)) { return (Join-Path $Racines[$p[1]] $chemin.Substring($de.Length)) }
+  }
+  $chemin
+}
+
 function Autorise([string]$script) {
   try { $plein = [IO.Path]::GetFullPath($script) } catch { return $false }
   if (-not $plein.EndsWith(".ps1", [StringComparison]::OrdinalIgnoreCase)) { return $false }
@@ -221,6 +235,8 @@ while ($true) {
       $d = Get-Content -LiteralPath $suivante.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
       # demande que DossIzy n'attend plus (tour arrêté, connecteur tué) : jamais exécutée sur un Adobe qui sert à autre chose
       if ($d.expire -and (& $maintenantMs) -gt [int64]$d.expire) { throw "demande expirée, non exécutée" }
+      $d.script = Traduire ([string]$d.script)
+      $d.args = @(@($d.args) | ForEach-Object { Traduire ([string]$_) })
       if (-not (Autorise $d.script)) { throw "script refusé (hors des dossiers autorisés) : $($d.script)" }
       Battement "travaille" ([IO.Path]::GetFileName([string]$d.script))
       Brancher-Lecteurs

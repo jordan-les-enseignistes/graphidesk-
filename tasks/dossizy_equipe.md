@@ -124,3 +124,42 @@ Décision Jordan (11/12) : récupéré dans Réglages ; s'il manque ou n'est pas
 - Dossier de travail : poste existant (Documents\GraphiDesk\batizy) inchangé ; nouveau poste → Bureau\DossIzy, ou %USERPROFILE%\DossIzy + raccourci si le Bureau est dans OneDrive.
 - Relevé réel du poste de Jordan exact (Ai 31.0.1, Ps 28.0, Id 22.0.1, Claude 2.1.331, X/Y/Z OK, Win 11 Pro 62 Go 16 logiques 176 Go, VM possible, RustDesk). Aperçus : poste conforme / poste Famille.
 - Barre du bas sur une ligne (Accueil · Statistiques · Réglages), pastille en exposant sur l'icône : rien ne dépasse (mesuré : 281 px / 289).
+
+## Corrections en local après la v1.18.9 (à publier avec la prochaine version)
+- 14/12 : textes de relance tous différents (`texteRelance`, atelier.ts) ; le lien du BAT n'est plus à coller si la relance
+  précédente était un mail ; pas de « Bonne journée, » (déjà dans la signature) ; nom du dossier sans « _ ».
+- 14/12 : agent de la VM 1.2 (chemins du pack d'outils). Déjà actif, hors publication.
+- 14/12 : « Envoyer immédiatement » (demande de Jordan, RIA FR10563) : bouton « Immédiatement » à côté d'Envoyer quand l'IA travaille
+  (Ctrl + Entrée), et « Envoyer immédiatement » sous un message pas encore lu. L'IA le reçoit à la fin de son action en cours (hook
+  PostToolUse `tools/batizy-mcp/immediat.mjs`, réglages écrits dans `claude\reglages.json` au lancement). Essai réel : lu 5 s après.
+  Le pack d'outils change : Réglages → mise à jour du connecteur à faire après la publication (sans elle : comme avant).
+
+- [x] (15/12, local, Bêta) **Navigateur DossIzy** : comptes de navigateur par graphiste (Réglages > Navigateur : Pixartprinting,
+  FreshProcess, Dolibarr, autre ; plusieurs comptes par fournisseur), outils `navigateur_*` pour l'IA (lire, cliquer, saisir,
+  choisir, déposer, télécharger, capture), garde-fous codés (sites du compte, jamais de mot de passe ni carte, jamais
+  « Commander / Payer », arrêt sur captcha), journal `claude/navigateur.jsonl`. Tests 21/21. Pas publié.
+
+## Rangement des règles apprises (demande de Jordan, 15/12/2026) — FAIT (Bêta + base)
+- [x] « Ajouter à : SKILL.md » remplacé par « Ranger dans la rubrique » : titres « ## » des consignes en clair, groupés
+      (Consignes générales / FAB règles communes / Recettes de FAB), « Nouvelle rubrique : Franchise X » si la règle vient
+      d'une franchise. Rubrique la plus proche présélectionnée (`src/lib/batizy/rubriques.ts`). La règle est insérée à la fin
+      de sa rubrique (fonction `dossizy_valider_regle` à 4 paramètres + `dossizy_inserer_dans_rubrique`, migration
+      20261215200000 appliquée ; l'ancienne à 3 paramètres reste pour la version publiée).
+- [x] Seul Jordan valide et range (section visible par l'administrateur seulement, fonction réservée à l'administrateur).
+- [x] Doublon : cadre orange « Une règle proche existe déjà dans … » avec la citation (mots en commun ≥ 50 %).
+      La règle AXIAL ELMTS_AXIAL_.ai n'était dans aucune consigne (jamais appliquée).
+
+## Sites internet : mots de passe (15/12/2026)
+- [x] Accès aux fiches limité aux comptes du module (base, migration 20261215180000).
+- [x] Mots de passe dans le coffre chiffré de Supabase, lectures notées (migration 20261215183000) ; page Sites internet et
+      bouton « Remplir » du navigateur passent par le coffre (Bêta).
+- [ ] Bascule finale quand une version publiée sera installée partout : vider puis supprimer la colonne en clair
+      `mot_de_passe`, retirer le déclencheur de transition, `site_internet_definir_mot_de_passe` écrit directement dans le coffre.
+
+- [x] (15/12, local, Bêta) **Navigateur INTÉGRÉ à GraphiDesk** : les sites ouverts par DossIzy s'affichent dans la fenêtre
+  (vue WebView2 enfant, `atelier_navigateur_vue.rs`, option Tauri « unstable »), panneau `PanneauNavigateur.tsx` : réduit
+  (pastille), écran scindé, plein écran ; précédent / suivant / recharger ; la vue s'efface sous une fenêtre de l'interface et
+  hors de la page DossIzy. Le connecteur demande l'ouverture par fichier (`navigateur\demandes`), Chrome reste le repli quand
+  GraphiDesk est fermé (tests). Connexions de la vue intégrée séparées de celles de Chrome (se reconnecter une fois).
+  Aussi : bandeau « Fenêtre de DossIzy », clic robuste (élément qui recouvre), consigne « relevé des anciennes commandes
+  avant tout panier ». Tests connecteur 21/21, aperçu des 3 dispositions vérifié. Pas publié.
