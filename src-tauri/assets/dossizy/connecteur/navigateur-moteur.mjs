@@ -113,6 +113,47 @@ export function estBoutonAchat(texte) {
   if (PAS_ACHAT.test(t) && !/\b(payer|paiement|checkout|pay)\b/i.test(t)) return false;
   return ACHAT.test(t);
 }
+// ------------------------------------------------------------------ outils de gestion (FreshProcess) — Jordan, 16/12/2026
+// Dans FreshProcess, DossIzy peut SEULEMENT : chercher et lire, ajouter une note sur une tâche (onglet Notes → « Ajouter »),
+// déposer un fichier sur une tâche (onglet Éléments) et PRÉPARER l'envoi d'un BAT (enveloppe de la tâche « BAT Client » :
+// brouillon, pièce jointe). JAMAIS : envoyer / renvoyer, notifier, supprimer, modifier une note existante, cocher une action,
+// basculer un interrupteur (« Activer l'envoi automatique »), changer un statut, une date ou une ressource — une tâche passée
+// à « Fait » peut alerter le client. Garde-fou codé, en plus de la consigne.
+export const estGestion = (c) => c?.modele === "freshprocess" || (c?.sites || []).some((s) => /freshprocess\./i.test(s));
+// limites de mot qui connaissent les accents (\b de JavaScript coupe « expédition » en « exp|édition »)
+const GESTION_INTERDIT = /(?<!\p{L})(envoyer|renvoyer|envoi|send|resend|notifier|notify|supprimer|delete|effacer|archiver|cl[ôo]turer|terminer|refuser|bloquer|valider|modifier|edit|[ée]dition|r[ée]affectation|ressources?|collaborateurs?|dupliquer)(?!\p{L})/iu;
+const STATUT_TACHE = /^(fait|[àa] faire|en cours|refus[ée]e?|bloqu[ée]e?|urgent|termin[ée]e?|en attente)$/i;
+/** Raison du refus d'une action dans un outil de gestion (null = permis). `entree` : touche Entrée dans un champ. */
+export function refusGestion(compte, info, { entree = false, saisie = false } = {}) {
+  if (!estGestion(compte)) return null;
+  const champ = [info.placeholder, info.label, info.name, info.aria].join(" ");
+  if (entree) return /recherch|search|filtr/i.test(champ) ? null : "touche Entrée hors d'un champ de recherche";
+  if (saisie) {
+    if (/date|statut|dur[ée]e|temps|heure|ressource/i.test(champ) || /^\d{1,2}\/\d{1,2}\/\d{2,4}/.test(info.texte || "")) return "champ de date, de statut ou de temps de la tâche";
+    return null;
+  }
+  if (/^(checkbox|radio)$/i.test(info.type || "") || /^(switch|checkbox|radio|menuitemcheckbox)$/i.test(info.role || "") || /MuiSwitch|Checkbox|Radio/i.test(info.classe || ""))
+    return "case à cocher ou interrupteur";
+  const libelle = [info.texte, info.label, info.aria].join(" ").replace(/\s+/g, " ").trim();
+  if (STATUT_TACHE.test(libelle)) return "statut d'une tâche";
+  const m = libelle.match(GESTION_INTERDIT);
+  return m ? `« ${m[0]} »` : null;
+}
+// Tâches INTERNES que DossIzy peut passer en « Fait » (Jordan, 16/12/2026 : « tout ce qui ne déclenche rien pour le client » ;
+// liste élargie au fur et à mesure, par Jordan). En plus, l'outil refuse toute tâche dont « Alerter le client une fois terminée »
+// affiche un modèle de mail.
+export const TACHES_INTERNES = [
+  /pr[ée]paration des fichiers/i,         // GRAPHISME - Préparation des fichiers
+  /^ST\s*[-–—]/i,                         // ST – Commande…, ST – Réception… (sous-traitance)
+  /^VT\s*[-–—]\s*pr[ée]paration (du )?BAT/i, /BAT\s*VT/i,   // BAT VT
+  /BAT\s*mairie|mairie\s*[-–—]\s*BAT/i,   // BAT mairie
+];
+const normaliserTache = (s) => String(s || "").normalize("NFC").replace(/[–—]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
+export const estTacheInterne = (nom) => TACHES_INTERNES.some((r) => r.test(String(nom || "").replace(/\s+/g, " ").trim()));
+
+export const MESSAGE_GESTION = "Dans FreshProcess, DossIzy peut seulement chercher, lire, ajouter une note sur une tâche, déposer un fichier sur une tâche et " +
+  "préparer l'envoi d'un BAT (brouillon, pièce jointe). Envoyer, renvoyer, notifier, supprimer, modifier, cocher, changer un statut ou une date : c'est au graphiste.";
+
 /** page de paiement / validation de commande : on n'y agit plus, le graphiste prend la main */
 export const PAGE_PAIEMENT = /\/(checkout|payment|paiement|pagamento|kasse|zahlung|order-?review|commande\/(validation|confirmation|paiement)|confirm(ation)?-?(de-)?commande)(\/|$|\?|#)/i;
 /** champ à ne JAMAIS remplir par l'IA : mot de passe, carte, IBAN, code de sécurité */
@@ -201,10 +242,11 @@ export async function etatNavigateur(id) {
   return { ouvert: false };
 }
 /** Démarre (ou retrouve) le navigateur du compte, fenêtre visible. Renvoie son port de pilotage. */
-export async function demarrerNavigateur(id, adresse, dossierSession) {
+export async function demarrerNavigateur(id, adresse, dossierSession, { discret = false } = {}) {
   const c = compte(id);
   if (integreDisponible()) {
-    const { port } = await demandeGraphidesk("ouvrir", { compte: id, adresse: adresse || null, dossier: dossierSession || null });
+    // `discret` : lecture faite par GraphiDesk (liste des tâches FreshProcess…) : la vue reste réduite, elle ne s'ouvre pas à côté
+    const { port } = await demandeGraphidesk("ouvrir", { compte: id, adresse: adresse || null, dossier: dossierSession || null, discret });
     for (let i = 0; i < 80 && !(await repond(port)); i++) await attendre(250);
     if (!(await repond(port))) throw new Error("la vue intégrée du navigateur ne répond pas");
     etatIntegre.set(id, port);
@@ -267,11 +309,11 @@ export async function fermerNavigateur(id, { tout = false } = {}) {
 
 // ------------------------------------------------------------------ pilotage (utilisé par les outils de l'IA)
 const sessions = new Map(); // id du compte -> { browser, context, page, bloques: [] }
-export async function brancher(id, adresse, dossierSession) {
+export async function brancher(id, adresse, dossierSession, options = {}) {
   const c = compte(id);
   let s = sessions.get(id);
   if (s && s.browser.isConnected()) return s;
-  const { port, integre } = await demarrerNavigateur(id, adresse, dossierSession);
+  const { port, integre } = await demarrerNavigateur(id, adresse, dossierSession, options);
   const { chromium } = await import("playwright-core");
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15000 });
   const context = browser.contexts()[0] || await browser.newContext();
@@ -382,7 +424,10 @@ export const element = (page, ref) => page.locator(`aria-ref=${String(ref).repla
 export async function decrireElement(loc) {
   return loc.evaluate((el) => {
     const lab = el.labels && el.labels[0] ? el.labels[0].innerText : "";
+    const sw = el.closest("[class*=MuiSwitch],[role=switch],[role=checkbox]");
     return {
+      role: el.getAttribute("role") || (sw ? sw.getAttribute("role") || "switch" : ""), classe: String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || "").slice(0, 160) + (sw ? " MuiSwitch" : ""),
+      aria: el.getAttribute("aria-label") || "",
       tag: el.tagName.toLowerCase(), type: el.getAttribute("type") || "", name: el.getAttribute("name") || "", id: el.id || "",
       autocomplete: el.getAttribute("autocomplete") || "", placeholder: el.getAttribute("placeholder") || "", label: lab,
       texte: (el.innerText || (el.type === "password" ? "" : el.value) || el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("alt") || "").trim().slice(0, 200),
@@ -390,6 +435,445 @@ export async function decrireElement(loc) {
       formulaireTexte: el.form ? [...el.form.querySelectorAll("button,input[type=submit]")].map((b) => (b.innerText || b.value || "").trim()).join(" | ").slice(0, 300) : "",
     };
   }, null, { timeout: 8000 });
+}
+
+// ------------------------------------------------------------------ FreshProcess lu par GraphiDesk (Jordan, 16/12/2026)
+// « Nouveau dossier → Choisir depuis FreshProcess » : la liste de MES tâches (page Tâches, bloc à mon nom), puis la fiche du projet
+// choisi (tâches, statuts, contact) jointe au dossier comme une pièce. Lecture seule, avec le compte FreshProcess du graphiste.
+const STATUTS_FP = ["A faire", "En cours", "Bloqué", "Refusé", "Fait"];
+/** Largeur de bureau pendant une opération automatique (Jordan, 16/12/2026 : le résultat ne doit pas dépendre de la taille du panneau
+ *  du navigateur — FreshProcess change sa mise en page sur un écran étroit). La page affichée reprend sa taille ensuite. */
+export async function avecLargeurBureau(page, fn) {
+  let cdp = null;
+  try {
+    const [large, haut] = await page.evaluate(() => [window.innerWidth, window.innerHeight]).catch(() => [1400, 950]);
+    if (large < 1280) {
+      // la page de bureau est RÉDUITE pour tenir dans le panneau (Jordan, 16/12/2026 : à 1400 px sans réduction, elle débordait
+      // du panneau étroit, coupée et clignotante)
+      const echelle = large / 1400;
+      cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: Math.max(600, Math.round(haut / echelle)), deviceScaleFactor: 0, mobile: false, scale: echelle });
+    }
+  } catch { cdp = null; }
+  try { return await fn(); }
+  finally { if (cdp) { await cdp.send("Emulation.clearDeviceMetricsOverride").catch(() => {}); await cdp.detach().catch(() => {}); } }
+}
+/** Clic DIRECT sur l'élément (événement click du navigateur), sans passer par la souris : le menu latéral de FreshProcess
+ *  ne peut plus l'intercepter, quelle que soit la taille du panneau (Jordan, 16/12/2026, Les Selkies). Le clic part de l'élément
+ *  le plus profond (premier descendant HTML sans enfant) et remonte jusqu'au gestionnaire de la page. */
+export async function clicDirect(loc, timeout = 10000) {
+  const l = loc.first();
+  await l.waitFor({ state: "attached", timeout });
+  // on ne descend que dans des éléments HTML : une icône SVG (bouton Fermer…) n'a pas de .click() — le bouton lui-même le reçoit
+  await l.evaluate((el) => { let x = el; while (x.firstElementChild instanceof HTMLElement) x = x.firstElementChild; x.click(); });
+}
+/** « CO2612-6084 - MR ENSEIGNES - KRE CONCEPT - Urban Science- GRAPHISME – Attribution du dossier » → ref, client, projet, tâche */
+export function lireTitreTacheFp(titre) {
+  const t = String(titre || "").replace(/\s+/g, " ").trim();
+  const m = t.match(/^(\S+) - (.*\S)- (.+)$/);
+  if (!m) return { ref: t.split(" ")[0] || "", client: "", projet: t, tache: "" };
+  const [client, ...projet] = m[2].split(" - ");
+  return { ref: m[1], client: (client || "").trim(), projet: projet.join(" - ").trim(), tache: m[3].trim() };
+}
+async function pageFreshProcess(chemin) {
+  const c = lireComptes().find((x) => estGestion(x));
+  if (!c) return { erreur_compte: "Aucun compte FreshProcess dans Réglages > Navigateur : ajoute « Mon FreshProcess » et connecte-toi." };
+  const s = await brancher(c.id, undefined, undefined, { discret: true });
+  const page = await pageActive(s);
+  await page.goto(new URL(c.depart).origin + chemin, { waitUntil: "domcontentloaded", timeout: 45000 });
+  // prêt dès que la page affiche son contenu (ou la connexion) — pas d'attente fixe (Jordan, 16/12/2026 : « un peu long »)
+  await page.waitForFunction(() => /\/login/i.test(location.pathname) || !!document.querySelector("input[name=search], .contact-tasks-section"), null, { timeout: 20000 }).catch(() => {});
+  if (/\/login/i.test(page.url())) return { c, connexion: true };
+  return { c, page };
+}
+export async function fpTaches() {
+  const { c, page, connexion, erreur_compte } = await pageFreshProcess("/tasks");
+  if (erreur_compte) return { erreur_compte };
+  if (connexion) return { compte: c.id, connexion: true };
+  return avecLargeurBureau(page, () => lireTachesFp(c, page));
+}
+async function lireTachesFp(c, page) {
+  await page.waitForSelector(".contact-tasks-section", { timeout: 25000 }).catch(() => {});
+  // la page finit de se charger après coup (en-tête « Chargement... », tâches qui arrivent) : on attend qu'elle soit stable
+  await page.waitForFunction(() => {
+    const entete = document.querySelector("header")?.innerText || "";
+    return !/chargement/i.test(entete) && /\S/.test(entete) && document.querySelectorAll(".contact-tasks-section .MuiGrid-container").length > 0;
+  }, null, { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(1000);
+  const r = await page.evaluate((statuts) => {
+    // nom du compte connecté : en haut à droite (« Graph - Jordan ») ou dans le menu latéral ; reconnu parmi les blocs de la page
+    const entete = [document.querySelector("p.user")?.innerText, document.querySelector("header")?.innerText].filter(Boolean).join("\n");
+    const groupes = [...document.querySelectorAll(".MuiAccordion-root")].map((g) => {
+      const nom = (g.querySelector(".MuiAccordionSummary-root")?.innerText || "").split("\n").map((x) => x.trim()).find(Boolean) || "";
+      const lignes = [...g.querySelectorAll(".contact-tasks-section .MuiGrid-container")]
+        .filter((el) => el.children.length >= 4 && /^\S+ - /.test((el.children[0].innerText || "").trim()))
+        .map((el) => { const l = el.innerText.split("\n").map((x) => x.trim()).filter(Boolean); return { titre: l[0], statut: l.find((x) => statuts.includes(x)) || "", dates: l.find((x) => /‧|\d{1,2} \w+\.? /.test(x) && x !== l[0]) || "" }; });
+      return { nom, lignes };
+    });
+    const moi = groupes.map((g) => g.nom).find((n) => n && entete.includes(n)) || entete.split("\n").map((x) => x.trim()).find(Boolean) || "";
+    return { moi, groupes };
+  }, STATUTS_FP);
+  const mien = r.groupes.find((g) => g.nom === r.moi) || null;
+  const vus = new Set();
+  const taches = (mien?.lignes || []).filter((l) => !vus.has(l.titre) && vus.add(l.titre)).map((l) => ({ ...lireTitreTacheFp(l.titre), titre: l.titre, statut: l.statut, dates: l.dates }));
+  return { compte: c.id, moi: r.moi, trouve: !!mien, groupes: r.groupes.map((g) => g.nom), taches };
+}
+export async function fpProjet(ref) {
+  if (!/^[\w-]{4,30}$/.test(String(ref || ""))) throw new Error("référence de projet invalide");
+  const { c, page, connexion, erreur_compte } = await pageFreshProcess("/projects");
+  if (erreur_compte) return { erreur_compte };
+  if (connexion) return { compte: c.id, connexion: true };
+  return avecLargeurBureau(page, () => lireProjetFp(c, page, ref));
+}
+async function lireProjetFp(c, page, ref) {
+  const champ = page.locator("input[name=search]").first();
+  await champ.fill(ref, { timeout: 20000 });
+  await champ.press("Enter");
+  const titre = page.locator(`text=/^${ref.replace(/[-]/g, "\\-")} - /`).first();
+  await titre.waitFor({ timeout: 15000 });
+  await clicDirect(titre, 15000);
+  await page.waitForSelector(".TaskItemComponent", { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const r = await page.evaluate((statuts) => {
+    const taches = [...document.querySelectorAll(".TaskItemComponent")].map((el) => {
+      const l = el.innerText.split("\n").map((x) => x.trim()).filter(Boolean);
+      return { nom: l[0], statut: (el.querySelector(".task-status-content")?.innerText || l.find((x) => statuts.includes(x)) || "").trim(), dates: l[l.length - 1] || "" };
+    });
+    const bloc = document.querySelector(".TaskItemComponent")?.closest(".project-tasks-table")?.parentElement?.parentElement;
+    const entete = (bloc?.innerText || "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12).join(" | ");
+    return { taches, entete };
+  }, STATUTS_FP);
+  // « Bon de projet » : note publique (descriptif du commercial), produits du devis, adresse de livraison, commercial — lecture seule
+  let bon = "";
+  try {
+    await clicDirect(page.locator("button", { hasText: /^\s*Bon de projet\s*$/ }), 8000);
+    await page.waitForFunction(() => /R[ée]f\. ?:/.test(document.querySelector("[role=dialog]")?.innerText || ""), null, { timeout: 10000 }).catch(() => {});
+    bon = await page.evaluate(() => (document.querySelector("[role=dialog]")?.innerText || "").replace(/\n{3,}/g, "\n\n").trim());
+    await clicDirect(page.locator("[role=dialog] button[aria-label=Close]"), 5000).catch(() => {});
+  } catch { /* projet sans bon de projet */ }
+  const collecte = await lireCollecteFp(page).catch((e) => ({ tache: "", notes: "", fichiers: [], erreur: e.message }));
+  return { compte: c.id, ref, ...r, bon: bon.slice(0, 12000), collecte };
+}
+
+/** PREMIÈRE tâche du projet (« Collecte d'informations », renommée « COMMERCE – Descriptif projet ») : là où le commercial
+ *  explique tout le projet (Jordan, 16/12/2026). Ses notes (texte) et ses pièces jointes (onglet Éléments, bouton « Open » :
+ *  l'adresse du fichier est récupérée sans ouvrir d'onglet, puis le fichier est téléchargé avec la session du graphiste). */
+async function lireCollecteFp(page) {
+  const collecte = { tache: "", notes: "", fichiers: [] };
+  collecte.tache = await page.evaluate(() => {
+    const l = document.querySelector(".TaskItemComponent"); if (!l) return "";
+    const nom = l.innerText.split("\n")[0].trim();
+    const el = [...l.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent.trim() === nom);
+    el?.setAttribute("data-dossizy", "collecte");
+    return nom;
+  });
+  if (!collecte.tache) return collecte;
+  await clicDirect(page.locator("[data-dossizy=collecte]"));
+  await page.waitForSelector("[role=dialog] [role=tab]", { timeout: 15000 });
+  const onglet = async (re, pret) => {
+    await clicDirect(page.locator("[role=dialog] [role=tab]", { hasText: re }), 8000);
+    await page.waitForFunction(pret, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(250);
+  };
+  try {
+    await onglet(/^\s*NOTES/i, () => /\bAJOUTER\b/i.test(document.querySelector("[role=dialog]")?.innerText || ""));
+    collecte.notes = await page.evaluate(() => {
+      const l = (document.querySelector("[role=dialog]")?.innerText || "").split("\n").map((x) => x.trim()).filter(Boolean);
+      const i = l.findIndex((x) => /^AJOUTER$/i.test(x));
+      return l.slice(i + 1).join("\n").slice(0, 15000);
+    });
+    await onglet(/^\s*[ÉE]L[ÉE]MENTS/i, () => /Envoyer un ou plusieurs fichiers|T[ÉE]L[ÉE]CHARGER TOUS/i.test(document.querySelector("[role=dialog]")?.innerText || ""));
+    // un bouton « Open » par pièce ; son nom est le premier paragraphe de la plus petite carte qui le contient
+    const noms = await page.evaluate(() => [...document.querySelectorAll("[role=dialog] button[aria-label=Open]")].map((b, i) => {
+      b.setAttribute("data-dossizy-pj", String(i));
+      let x = b.parentElement;
+      while (x && !x.querySelector("p")) x = x.parentElement;
+      return (x?.querySelector("p")?.textContent || "").trim();
+    }));
+    const aTelecharger = [];
+    for (let i = 0; i < noms.length && aTelecharger.length < 12; i++) {
+      const nom = noms[i];
+      // seulement les FICHIERS (nom avec extension) : les autres « Open » ouvrent une note ou une zone de dessin
+      if (!/\.[a-z0-9]{2,5}$/i.test(nom || "")) continue;
+      // « Open » appelle window.open(adresse du fichier) : on la note au lieu d'ouvrir un onglet
+      await page.evaluate(() => { window.__dossizyOuverts = []; window.__dossizyOpen = window.__dossizyOpen || window.open; window.open = (u) => { window.__dossizyOuverts.push(String(u)); return null; }; });
+      const dialogues = await page.locator("[role=dialog]").count();
+      await page.evaluate((i) => document.querySelector(`[role=dialog] button[data-dossizy-pj="${i}"]`)?.click(), i);
+      await page.waitForFunction(() => (window.__dossizyOuverts || []).length > 0, null, { timeout: 3000 }).catch(() => {});
+      const url = await page.evaluate(() => { const u = (window.__dossizyOuverts || [])[0] || ""; window.open = window.__dossizyOpen; return u; });
+      // une fenêtre en plus s'est ouverte (visionneuse, dessin) : on la referme
+      if ((await page.locator("[role=dialog]").count()) > dialogues) { await page.keyboard.press("Escape").catch(() => {}); await page.waitForTimeout(500); }
+      // seulement un fichier de FreshProcess (ou du même site), jamais une adresse extérieure
+      const memeSite = (() => { try { return new URL(url).origin === new URL(page.url()).origin; } catch { return false; } })();
+      if (!/^https:\/\/[\w.-]*freshprocess\.eu\//i.test(url) && !memeSite) continue;
+      aTelecharger.push({ nom: nom.replace(/[<>:"/\\|?*]+/g, "_"), url });
+    }
+    // téléchargements en parallèle (taille plafonnée)
+    const recus = await Promise.all(aTelecharger.map(async (f) => {
+      const rep = await page.request.get(f.url, { timeout: 30000 }).catch(() => null);
+      if (!rep || !rep.ok()) return null;
+      const corps = await rep.body().catch(() => null);
+      return corps && corps.length <= 12e6 ? { nom: f.nom, corps } : null;
+    }));
+    let total = 0;
+    for (const f of recus) {
+      if (!f || total + f.corps.length > 30e6) continue;
+      total += f.corps.length;
+      collecte.fichiers.push({ nom: f.nom, base64: f.corps.toString("base64") });
+    }
+  } finally {
+    await page.evaluate(() => { if (window.__dossizyOpen) window.open = window.__dossizyOpen; }).catch(() => {});
+    await clicDirect(page.locator("[role=dialog] button[aria-label=Close]"), 5000).catch(() => {});
+  }
+  return collecte;
+}
+
+/** Passe une tâche INTERNE d'un projet en « Fait » (seul chemin permis pour un statut) ; vérifie d'abord le projet, la liste blanche
+ *  et le réglage « Alerter le client une fois terminée ». */
+export const fpTacheFaite = (page, origine, ref, tache) => avecLargeurBureau(page, () => passerFaite(page, origine, ref, tache));
+/** Projet `ref` ouvert dans FreshProcess et tâche `tache` repérée : son nom (data-dossizy=nom) et son statut (data-dossizy=statut) */
+async function repererTacheFp(page, origine, ref, tache) {
+  if (!/^[\w-]{4,30}$/.test(String(ref || ""))) throw new Error("référence de projet invalide");
+  const voulu = normaliserTache(tache);
+  if (!voulu) throw new Error("nom de tâche manquant");
+  await page.goto(origine + "/projects", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.waitForTimeout(1500);
+  if (/\/login/i.test(page.url())) return { connexion: true };
+  const champ = page.locator("input[name=search]").first();
+  await champ.fill(ref, { timeout: 20000 }); await champ.press("Enter");
+  await page.waitForTimeout(2500);
+  await clicDirect(page.locator(`text=/^${ref.replace(/-/g, "\\-")} - /`), 15000);
+  await page.waitForSelector(".TaskItemComponent", { timeout: 20000 });
+  await page.waitForTimeout(600);
+  const trouve = await marquerTacheFp(page, voulu);
+  if (!trouve.nom) return { refuse: `tâche « ${tache} » introuvable dans le projet ${ref}`, taches: trouve.noms };
+  return trouve;
+}
+
+/** Repère la ligne de la tâche (data-dossizy=nom / statut) dans le projet affiché — refait avant un changement de statut :
+ *  la ligne peut avoir été redessinée entre-temps (note, dépôt) */
+function marquerTacheFp(page, voulu) {
+  return page.evaluate((voulu) => {
+    const norm = (s) => String(s || "").normalize("NFC").replace(/[–—]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
+    for (const el of document.querySelectorAll("[data-dossizy]")) el.removeAttribute("data-dossizy");
+    const lignes = [...document.querySelectorAll(".TaskItemComponent")];
+    const noms = lignes.map((l) => l.innerText.split("\n")[0].trim());
+    const i = noms.findIndex((n) => norm(n) === voulu) >= 0 ? noms.findIndex((n) => norm(n) === voulu) : noms.findIndex((n) => norm(n).startsWith(voulu));
+    if (i < 0) return { noms };
+    const l = lignes[i];
+    const nom = [...l.querySelectorAll("*")].find((e) => e.children.length === 0 && norm(e.textContent) === norm(noms[i]));
+    if (nom) nom.setAttribute("data-dossizy", "nom");
+    l.querySelector(".task-status-content")?.setAttribute("data-dossizy", "statut");
+    return { nom: noms[i], statut: (l.querySelector(".task-status-content")?.innerText || "").trim() };
+  }, voulu);
+}
+
+/** Ouvre le PANNEAU d'une tâche (Notes / Éléments) : le clic se fait sur le nom même de la tâche, en largeur bureau (Jordan,
+ *  16/12/2026 : l'IA n'arrivait pas à l'ouvrir à la main sur Les Selkies). Le panneau reste ouvert pour la suite (note, dépôt). */
+export const fpTacheOuvrir = (page, origine, ref, tache, onglet) => avecLargeurBureau(page, async () => {
+  const trouve = await repererTacheFp(page, origine, ref, tache);
+  if (trouve.connexion || trouve.refuse) return trouve;
+  await ouvrirPanneauTache(page);
+  const re = onglet === "elements" ? /^\s*[ÉE]L[ÉE]MENTS/i : /^\s*NOTES/i;
+  await clicDirect(page.locator("[role=dialog] [role=tab]", { hasText: re }), 8000).catch(() => {});
+  await page.waitForTimeout(600);
+  return { tache: trouve.nom, statut: trouve.statut, panneau: "ouvert", onglet: onglet === "elements" ? "Éléments" : "Notes" };
+});
+
+async function passerFaite(page, origine, ref, tache) {
+  const trouve = await repererTacheFp(page, origine, ref, tache);
+  if (trouve.connexion || trouve.refuse) return trouve;
+  if (!estTacheInterne(trouve.nom)) return { refuse: `« ${trouve.nom} » n'est pas dans la liste des tâches internes que DossIzy peut passer en Fait : le graphiste le fait lui-même` };
+  if (trouve.statut === "Fait") return { deja: true, tache: trouve.nom, statut: "Fait" };
+  // « Alerter le client une fois terminée » : rien d'affiché, sinon refus
+  await ouvrirPanneauTache(page);
+  const alerte = await lireAlerteFp(page);
+  await fermerPanneauFp(page);
+  const refus = refusAlerte(alerte);
+  if (refus) return { refuse: refus };
+  return { tache: trouve.nom, ...(await choisirFait(page, trouve.statut)) };
+}
+
+/** Le panneau de la tâche repérée (data-dossizy=nom) : ouvert, onglets affichés */
+async function ouvrirPanneauTache(page) {
+  await clicDirect(page.locator("[data-dossizy=nom]"));
+  await page.waitForSelector("[role=dialog] [role=tab]", { timeout: 15000 });
+  await page.waitForTimeout(800);
+}
+/** Lecture du réglage « Alerter le client une fois terminée » (onglet Général du panneau ouvert) */
+async function lireAlerteFp(page) {
+  await clicDirect(page.locator("[role=dialog] [role=tab]", { hasText: /^\s*G[ÉE]N[ÉE]RAL/i }), 5000).catch(() => {});
+  await page.waitForTimeout(600);
+  return page.evaluate(() => {
+    const d = [...document.querySelectorAll("[role=dialog]")].filter((x) => x.querySelector("[role=tab]")).pop() || document.querySelector("[role=dialog]");
+    const titre = d && [...d.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent.trim() === "Alerter le client une fois terminée");
+    if (!titre) return { lu: false };
+    const natif = [...d.querySelectorAll("input.MuiSelect-nativeInput")].find((x) => titre.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const affiche = (natif?.parentElement?.querySelector("[role=combobox]")?.innerText || "").replace(/[\u200b\s]+/g, " ").trim();
+    return { lu: true, affiche };
+  });
+}
+const refusAlerte = (a) => !a.lu ? "réglage « Alerter le client une fois terminée » illisible : par prudence, le graphiste passe la tâche en Fait lui-même"
+  : a.affiche ? `la tâche alerte le client une fois terminée (« ${a.affiche.slice(0, 80)} ») : c'est au graphiste de la passer en Fait` : null;
+/** Ferme le panneau ouvert et VÉRIFIE qu'il est fermé (bouton Fermer, sinon Échap) */
+async function fermerPanneauFp(page) {
+  const avant = await page.locator("[role=dialog]").count();
+  if (!avant) return;
+  await clicDirect(page.locator("[role=dialog] button[aria-label=Close]").last(), 5000).catch(() => {});
+  await page.waitForFunction((n) => document.querySelectorAll("[role=dialog]").length < n, avant, { timeout: 4000 }).catch(() => {});
+  if ((await page.locator("[role=dialog]").count()) >= avant) {
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForFunction((n) => document.querySelectorAll("[role=dialog]").length < n, avant, { timeout: 3000 }).catch(() => {});
+  }
+  if ((await page.locator("[role=dialog]").count()) >= avant) throw new Error("le panneau de la tâche ne se ferme pas");
+}
+/** Statut de la tâche repérée (data-dossizy=statut) → « Fait », puis contrôle */
+async function choisirFait(page, avant) {
+  await clicDirect(page.locator("[data-dossizy=statut]"));
+  await clicDirect(page.locator("[role=menu] [role=menuitem]", { hasText: /^\s*Fait\s*$/ }), 8000);
+  await page.waitForTimeout(1500);
+  const apres = await page.evaluate(() => (document.querySelector("[data-dossizy=statut]")?.innerText || "").trim());
+  return { avant, statut: apres, ok: apres === "Fait" };
+}
+
+/** Tâche interne préparée EN UNE FOIS (Jordan, 16/12/2026) : note = le chemin du dossier SEUL, le PDF déposé dans Éléments,
+ *  puis passage en Fait. Contrôles avant toute écriture (liste blanche, réglage « Alerter le client ») ; rejouable : une note
+ *  déjà présente ou un fichier déjà déposé ne sont pas refaits (DossIzy ne peut rien supprimer). */
+export const fpPreparerTache = (page, origine, o) => avecLargeurBureau(page, () => preparerTache(page, origine, o));
+async function preparerTache(page, origine, { ref, tache, chemin, fichier, faite = true, essai = false }) {
+  chemin = String(chemin || "").trim();
+  if (!/^[A-Za-z]:\\\S/.test(chemin) && !/^\\\\\S/.test(chemin)) throw new Error("note : le chemin du dossier sur le serveur, seul (ex. Z:\\…\\FAB_CO…)");
+  if (/[\r\n]/.test(chemin) || chemin.length > 300) throw new Error("note : le chemin seul, sur une ligne");
+  if (fichier && !fs.existsSync(fichier)) throw new Error("fichier introuvable : " + fichier);
+  const trouve = await repererTacheFp(page, origine, ref, tache);
+  if (trouve.connexion || trouve.refuse) return trouve;
+  if (!estTacheInterne(trouve.nom)) return { refuse: `« ${trouve.nom} » n'est pas une tâche interne de la liste : DossIzy n'y prépare rien` };
+  await ouvrirPanneauTache(page);
+  const r = { tache: trouve.nom, note: "", depot: fichier ? "" : "aucun", statut: trouve.statut };
+  try {
+    const alerte = await lireAlerteFp(page);   // lu AVANT toute écriture
+    const dlg = page.locator("[role=dialog]").filter({ has: page.locator("[role=tab]") }).last();
+    // --- note : le chemin seul ; déjà là = rien
+    await clicDirect(dlg.locator("[role=tab]", { hasText: /^\s*NOTES/i }), 8000);
+    await dlg.locator("button", { hasText: /^\s*AJOUTER\s*$/i }).first().waitFor({ state: "attached", timeout: 10000 });
+    const notes = await dlg.locator("p").allInnerTexts();
+    if (notes.some((t) => t.trim() === chemin)) r.note = "deja";
+    else if (essai) r.note = "a_ajouter";
+    else {
+      const editeur = dlg.locator(".public-DraftEditor-content, [contenteditable=true]").first();
+      await editeur.fill(chemin, { timeout: 10000 });
+      await clicDirect(dlg.locator("button", { hasText: /^\s*AJOUTER\s*$/i }));
+      await page.waitForFunction((c) => [...document.querySelectorAll("[role=dialog] p")].some((p) => p.innerText.trim() === c), chemin, { timeout: 15000 });
+      r.note = "ajoutee";
+    }
+    // --- fichier : déposé dans Éléments ; déjà là = rien
+    if (fichier) {
+      const nom = path.basename(fichier);
+      await clicDirect(dlg.locator("[role=tab]", { hasText: /^\s*[ÉE]L[ÉE]MENTS/i }), 8000);
+      await dlg.locator("input[type=file]").first().waitFor({ state: "attached", timeout: 10000 });
+      await page.waitForTimeout(500);
+      if ((await dlg.locator("p").allInnerTexts()).some((t) => t.trim() === nom)) r.depot = "deja";
+      else if (essai) r.depot = "a_deposer";
+      else {
+        await dlg.locator("input[type=file]").first().setInputFiles(fichier);
+        await page.waitForFunction((n) => [...document.querySelectorAll("[role=dialog] p")].some((p) => p.innerText.trim() === n), nom, { timeout: 60000 });
+        r.depot = "depose";
+      }
+    }
+    await fermerPanneauFp(page);
+    // --- Fait : seulement si rien n'alerte le client
+    if (faite && trouve.statut !== "Fait") {
+      const refus = refusAlerte(alerte);
+      if (refus) r.refus_fait = refus;
+      else if (essai) r.statut_prevu = "Fait";
+      else {
+        const re = await marquerTacheFp(page, normaliserTache(trouve.nom));
+        if (!re.nom) throw new Error("ligne de la tâche introuvable avant le passage en Fait");
+        Object.assign(r, await choisirFait(page, trouve.statut));
+      }
+    }
+    if (essai) { r.essai = true; r.alerte = alerte; return r; }   // essai : rien n'a été écrit
+    r.ok = !!r.note && !!r.depot && (!faite || r.statut === "Fait");
+    return r;
+  } finally {
+    if (await page.locator("[role=dialog]").count()) await fermerPanneauFp(page).catch(() => {});
+  }
+}
+
+/** PRÉPARE l'envoi du BAT dans l'enveloppe de la tâche « GRAPHISME - BAT Client » (Jordan, 16/12/2026 : « il peut tout préparer,
+ *  le brouillon, rajouter la PJ, mais jamais cliquer sur Envoyer, ça reste au graphiste »). Le début du message du gabarit
+ *  (« Bonjour, / Veuillez trouver ci-joint, votre BAT. ») est remplacé par le texte validé ; [BAT] et les mentions restent. Le PDF
+ *  est joint. Destinataires, sujet, « Activer l'envoi automatique » et ENVOYER ne sont JAMAIS touchés. La fenêtre reste OUVERTE
+ *  (un brouillon fermé est perdu) : le graphiste complète, relit et envoie lui-même. BAT déjà parti : rien n'est touché. */
+export const fpPreparerEnvoiBat = (page, origine, o) => avecLargeurBureau(page, () => preparerEnvoiBat(page, origine, o));
+async function preparerEnvoiBat(page, origine, { ref, texte, fichier, tache = "GRAPHISME - BAT Client" }) {
+  texte = String(texte || "").replace(/\r\n?/g, "\n").trim();
+  if (!texte) throw new Error("texte du message vide");
+  if (texte.length > 3000) throw new Error("texte trop long : seulement le début du message (salutation, phrase, questions)");
+  if (fichier && !fs.existsSync(fichier)) throw new Error("fichier introuvable : " + fichier);
+  const trouve = await repererTacheFp(page, origine, ref, tache);
+  if (trouve.connexion || trouve.refuse) return trouve;
+  const enveloppe = await page.evaluate(() => {
+    const l = document.querySelector("[data-dossizy=nom]")?.closest(".TaskItemComponent");
+    const e = l?.querySelector(".task-name-bat .LayeringIcon") || l?.querySelector(".task-name-bat");
+    if (e) e.setAttribute("data-dossizy", "enveloppe");
+    return !!e;
+  });
+  if (!enveloppe) return { refuse: `pas d'enveloppe d'envoi de BAT sur « ${trouve.nom} »` };
+  await clicDirect(page.locator("[data-dossizy=enveloppe]"));
+  await page.waitForSelector("[role=dialog]", { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const dlg = page.locator("[role=dialog]").last();
+  const editeur = dlg.locator(".public-DraftEditor-content, [contenteditable=true]").first();
+  // pas de formulaire « Nouveau message » (BAT déjà parti : historique d'envoi) → on ne touche à rien
+  if (!(await editeur.count())) {
+    const lu = (await dlg.innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 160);
+    await fermerPanneauFp(page).catch(() => {});
+    return { refuse: "pas de nouveau message à préparer (BAT déjà envoyé ?) : rien n'a été touché", vu: lu };
+  }
+  const auto = await dlg.locator("input[type=checkbox]").first().isChecked().catch(() => null);
+  // remplacement du DÉBUT du message seulement : du premier caractère à la fin de « Veuillez trouver ci-joint… »
+  const marque = await editeur.evaluate((ed) => {
+    const blocs = [...ed.querySelectorAll("[data-block=true], [data-contents=true] > div, :scope > div")].filter((b) => !b.querySelector("[data-block=true]"));
+    const liste = blocs.length ? blocs : [ed];
+    const i = liste.findIndex((b) => /veuillez trouver ci-joint/i.test(b.innerText || ""));
+    if (i < 0 || !/\[BAT\]/.test(ed.innerText)) return { ok: false, debut: (ed.innerText || "").slice(0, 120) };
+    const textes = (n) => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); const r = []; while (w.nextNode()) r.push(w.currentNode); return r; };
+    const premiers = textes(ed), fin = textes(liste[i]);
+    if (!premiers.length || !fin.length) return { ok: false, debut: "" };
+    ed.focus();
+    const r = document.createRange();
+    r.setStart(premiers[0], 0);
+    r.setEnd(fin[fin.length - 1], fin[fin.length - 1].length);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    document.dispatchEvent(new Event("selectionchange"));
+    return { ok: true };
+  });
+  if (!marque.ok) { return { refuse: "gabarit du message inattendu (pas de « Veuillez trouver ci-joint » ou de [BAT]) : rien n'a été modifié, le graphiste colle le texte lui-même", debut: marque.debut }; }
+  await page.waitForTimeout(200);
+  const lignes = texte.split("\n");
+  for (let k = 0; k < lignes.length; k++) {
+    if (lignes[k]) await page.keyboard.insertText(lignes[k]);
+    if (k < lignes.length - 1) await page.keyboard.press("Enter");
+  }
+  await page.waitForTimeout(500);
+  const apres = (await editeur.innerText()).replace(/​/g, "");
+  const norm = (x) => x.replace(/\s+/g, " ").trim();
+  const texteOk = norm(apres).startsWith(norm(texte)) && /\[BAT\]/.test(apres) && !/veuillez trouver ci-joint, votre bat/i.test(apres);
+  // le PDF du BAT monté
+  let joint = fichier ? "" : "aucun";
+  if (fichier) {
+    const nom = path.basename(fichier);
+    const champ = dlg.locator("input[type=file]").first();
+    if (await champ.count()) {
+      await champ.setInputFiles(fichier);
+      joint = await page.waitForFunction((n) => ([...document.querySelectorAll("[role=dialog]")].pop()?.innerText || "").includes(n), nom, { timeout: 60000 }).then(() => "joint", () => "envoye_au_champ");
+    } else joint = "pas_de_champ";
+  }
+  const autoApres = await dlg.locator("input[type=checkbox]").first().isChecked().catch(() => null);
+  return { tache: trouve.nom, pret: texteOk && (joint === "joint" || joint === "aucun"), texte_remplace: texteOk, piece_jointe: joint,
+    envoi_automatique: auto, envoi_automatique_inchange: auto === autoApres, fenetre: "ouverte",
+    rappel: "rien n'est envoyé : le graphiste complète le(s) destinataire(s), relit, ajuste et clique lui-même sur ENVOYER" };
 }
 
 // ------------------------------------------------------------------ ligne de commande (GraphiDesk)
@@ -409,6 +893,8 @@ async function principal(args) {
     case "ouvrir": { const r = await demarrerNavigateur(arg); return sortie(r); }
     case "fermer": return sortie(await fermerNavigateur(arg));
     case "navigateur": return sortie({ exe: trouverNavigateur() });
+    case "fp_taches": return sortie(await fpTaches());
+    case "fp_projet": return sortie(await fpProjet(arg));
     default: throw new Error("commande inconnue : " + cmd);
   }
 }

@@ -45,7 +45,7 @@ fn label_de(compte: &str) -> String {
 }
 
 /// Ouvre (ou retrouve) la vue du compte ; elle naît HORS de l'écran, l'interface la place ensuite.
-fn ouvrir(app: &AppHandle, id: &str, adresse: Option<&str>, dossier_session: Option<&str>) -> Result<u16, String> {
+fn ouvrir(app: &AppHandle, id: &str, adresse: Option<&str>, dossier_session: Option<&str>, discret: bool) -> Result<u16, String> {
     // le verrou est relâché AVANT la suite (un `if let` sur vues() le garderait pendant tout le bloc : blocage, 15/12/2026)
     let existante = vues().as_ref().and_then(|m| m.get(id)).cloned();
     if let Some(v) = existante {
@@ -70,6 +70,9 @@ fn ouvrir(app: &AppHandle, id: &str, adresse: Option<&str>, dossier_session: Opt
     let (app2, label2) = (app.clone(), label.clone());
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .data_directory(donnees)
+        // glisser-déposer de fichiers DANS la page (dépôt d'un BAT sur une tâche FreshProcess, d'un PDF chez un fournisseur…) :
+        // sans ça, Tauri capte le fichier pour lui-même et la page ne reçoit rien (Jordan, 16/12/2026)
+        .disable_drag_drop_handler()
         // réglages WebView2 par défaut de Tauri + port de pilotage local (jamais ouvert au réseau)
         .additional_browser_args(&format!(
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port} --remote-debugging-address=127.0.0.1"))
@@ -82,7 +85,8 @@ fn ouvrir(app: &AppHandle, id: &str, adresse: Option<&str>, dossier_session: Opt
         .map_err(|e| format!("vue intégrée impossible : {e}"))?;
     let nom = c["nom"].as_str().unwrap_or(id).to_string();
     if let Some(m) = vues().as_mut() { m.insert(id.to_string(), Vue { label, port, dossier: dossier_session.map(String::from), nom }); }
-    let _ = app.emit("dossizy-navigateur", json!({ "compte": id, "action": "ouvert", "dossier": dossier_session }));
+    // « discret » : ouverte par une lecture de GraphiDesk (tâches FreshProcess…) : le panneau ne s'ouvre pas tout seul
+    let _ = app.emit("dossizy-navigateur", json!({ "compte": id, "action": if discret { "ouvert_discret" } else { "ouvert" }, "dossier": dossier_session }));
     Ok(port)
 }
 
@@ -115,7 +119,7 @@ pub fn demarrer(app: AppHandle) {
                         let _ = std::fs::remove_file(&p);
                         let compte = v["compte"].as_str().unwrap_or_default().to_string();
                         let rep = match v["action"].as_str().unwrap_or_default() {
-                            "ouvrir" => match ouvrir(&app, &compte, v["adresse"].as_str(), v["dossier"].as_str()) {
+                            "ouvrir" => match ouvrir(&app, &compte, v["adresse"].as_str(), v["dossier"].as_str(), v["discret"] == true) {
                                 Ok(port) => json!({ "port": port }), Err(x) => json!({ "erreur": x }) },
                             "fermer" => match fermer(&app, &compte) { Ok(()) => json!({ "ferme": true }), Err(x) => json!({ "erreur": x }) },
                             a => json!({ "erreur": format!("demande inconnue : {a}") }),
@@ -167,7 +171,7 @@ pub fn atelier_navigateur_vue_placer(app: AppHandle, compte: String, x: i32, y: 
 #[tauri::command]
 pub async fn atelier_navigateur_vue_action(app: AppHandle, compte: String, action: String, adresse: Option<String>) -> Result<(), String> {
     match action.as_str() {
-        "ouvrir" => { let a = app.clone(); tauri::async_runtime::spawn_blocking(move || ouvrir(&a, &compte, adresse.as_deref(), None).map(|_| ())).await.map_err(|e| e.to_string())? }
+        "ouvrir" => { let a = app.clone(); tauri::async_runtime::spawn_blocking(move || ouvrir(&a, &compte, adresse.as_deref(), None, false).map(|_| ())).await.map_err(|e| e.to_string())? }
         "fermer" => fermer(&app, &compte),
         _ => {
             let Some(v) = vues().as_ref().and_then(|m| m.get(&compte)).cloned() else { return Err("vue fermée".into()) };

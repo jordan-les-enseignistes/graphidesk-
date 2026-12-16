@@ -10,11 +10,12 @@ import { listen } from "@tauri-apps/api/event";
 import { ArrowLeft, ArrowRight, Columns2, Globe, KeyRound, Maximize2, Minimize2, RotateCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
-import { lireMotDePasse } from "@/lib/sitesInternet";
+import { listerMesIdentifiants, lireMonMotDePasse, lireMotDePasse } from "@/lib/sitesInternet";
 import { APPUI, BOUTON_SECONDAIRE } from "@/components/batizy/theme";
 
 export interface VueNavigateur { compte: string; nom: string; dossier: string | null; adresse: string }
 export type Disposition = "reduit" | "scinde" | "plein";
+const CLE_LARGEUR = "dossizy_navigateur_largeur";
 
 const CLE = "dossizy_navigateur_disposition";
 const lireDisposition = (): Disposition => {
@@ -27,9 +28,11 @@ export function useNavigateurIntegre() {
   const [actif, setActif] = useState<string | null>(null);
   const [disposition, setDispositionBrute] = useState<Disposition>(lireDisposition);
   const setDisposition = useCallback((d: Disposition) => { setDispositionBrute(d); try { localStorage.setItem(CLE, d); } catch { /* sans stockage */ } }, []);
+  const nbVues = useRef(0);
   const charger = useCallback(async () => {
     try {
       const v = await invoke<VueNavigateur[]>("atelier_navigateur_vues");
+      nbVues.current = v.length;
       setVues((avant) => (JSON.stringify(avant) === JSON.stringify(v) ? avant : v));   // même liste : pas de nouveau placement
       setActif((a) => (a && v.some((x) => x.compte === a) ? a : v[0]?.compte ?? null)); }
     catch { /* GraphiDesk sans navigateur intégré */ }
@@ -41,6 +44,9 @@ export function useNavigateurIntegre() {
       void charger();
       // DossIzy (ou « Se connecter ») ouvre un site : on le montre, sans écraser le choix « plein écran » du graphiste
       if (e.payload.action === "ouvert") { setActif(e.payload.compte); setDispositionBrute((d) => (d === "reduit" ? "scinde" : d)); }
+      // ouverte par une lecture de GraphiDesk (tâches FreshProcess…) : rien ne s'ouvre à côté ; si aucun site n'était affiché,
+      // le navigateur reste réduit (pastille en bas, à ouvrir d'un clic) — Jordan, 16/12/2026
+      if (e.payload.action === "ouvert_discret" && nbVues.current === 0) setDispositionBrute("reduit");
     });
     return () => { window.clearInterval(t); void arret.then((f) => f()); };
   }, [charger]);
@@ -67,7 +73,7 @@ const agir = (compte: string, action: string, adresse?: string) => invoke("ateli
 // ------------------------------------------------------------------ identifiants de « Sites internet » (Jordan, 15/12/2026)
 // GraphiDesk PROPOSE les identifiants enregistrés pour le site affiché ; le graphiste clique « Remplir », puis « Se connecter »
 // lui-même. Le mot de passe n'est lu qu'au clic et va directement de GraphiDesk à la page : l'IA ne le voit jamais.
-interface FicheSite { id: string; nom: string; url: string | null; identifiant: string | null; a_mot_de_passe: boolean | null }
+interface FicheSite { id: string; nom: string; url: string | null; identifiant: string | null; a_mot_de_passe: boolean | null; perso?: boolean }
 const hote = (a: string | null) => { try { return new URL(a && a.includes("://") ? a : "https://" + (a ?? "")).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
 const memeSite = (page: string, fiche: string) => !!page && !!fiche && (page === fiche || page.endsWith("." + fiche) || fiche.endsWith("." + page));
 const PAGE_CONNEXION = /(login|log-in|signin|sign-in|connexion|connect|account|compte|espace|auth|identif)/i;
@@ -77,7 +83,11 @@ const PAGE_CONNEXION = /(login|log-in|signin|sign-in|connexion|connect|account|c
 function useFichesSites(site: string) {
   const [fiches, setFiches] = useState<FicheSite[]>([]);
   useEffect(() => {
-    void supabase.from("sites_internet").select("id, nom, url, identifiant, a_mot_de_passe").then(({ data }) => setFiches((data ?? []) as FicheSite[]));
+    // « Mes identifiants » (personnels) d'abord, puis les fiches communes de « Sites internet »
+    void Promise.all([
+      listerMesIdentifiants().catch(() => []),
+      supabase.from("sites_internet").select("id, nom, url, identifiant, a_mot_de_passe").then(({ data }) => (data ?? []) as FicheSite[]),
+    ]).then(([perso, communs]) => setFiches([...perso.map((p) => ({ ...p, perso: true })), ...communs]));
   }, [site]);
   return fiches;
 }
@@ -96,7 +106,7 @@ function Identifiants({ vue, fiches }: { vue: VueNavigateur; fiches: FicheSite[]
   const remplir = async () => {
     setOccupe(true);
     try {
-      const motDePasse = fiche.a_mot_de_passe ? await lireMotDePasse(fiche.id, "Remplissage dans le navigateur de DossIzy") : "";
+      const motDePasse = !fiche.a_mot_de_passe ? "" : fiche.perso ? await lireMonMotDePasse(fiche.id) : await lireMotDePasse(fiche.id, "Remplissage dans le navigateur de DossIzy");
       await invoke("atelier_navigateur_vue_remplir", { compte: vue.compte, site: fiche.url ?? "", identifiant: fiche.identifiant ?? "", motDePasse });
       toast.success("Identifiants remplis : clique sur « Se connecter » dans la page");
       setOuvert(false); setRefuse(site);
@@ -114,9 +124,9 @@ function Identifiants({ vue, fiches }: { vue: VueNavigateur; fiches: FicheSite[]
       {proposees.length > 1 ? (
         <select value={fiche.id} onChange={(e) => setChoix(e.target.value)} aria-label="Fiche à utiliser"
           className="rounded-md border border-[var(--vz-border)] bg-[var(--vz-surface)] px-1.5 py-0.5">
-          {proposees.map((f) => <option key={f.id} value={f.id}>{f.nom}{f.identifiant ? ` (${f.identifiant})` : ""}</option>)}
+          {proposees.map((f) => <option key={f.id} value={f.id}>{f.perso ? "Perso · " : ""}{f.nom}{f.identifiant ? ` (${f.identifiant})` : ""}</option>)}
         </select>
-      ) : <span>{fiche.nom}{fiche.identifiant ? ` (${fiche.identifiant})` : ""}</span>}
+      ) : <span>{fiche.perso ? "Perso · " : ""}{fiche.nom}{fiche.identifiant ? ` (${fiche.identifiant})` : ""}</span>}
       <span className="text-[var(--vz-muted)]">Les utiliser ?</span>
       <button type="button" disabled={occupe} onClick={() => void remplir()} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[28px] px-2.5 font-semibold text-[var(--vz-accent-hi)]`}>Remplir</button>
       <button type="button" onClick={() => { setRefuse(site); setOuvert(false); }} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[28px] px-2.5`}>Non</button>
@@ -133,7 +143,27 @@ export function PanneauNavigateur({ vues, actif, setActif, disposition, setDispo
   const recouvert = useRecouvrement();
   const vue = vues.find((v) => v.compte === actif) ?? vues[0];
   const fiches = useFichesSites(hote(vue?.adresse ?? null));
-  const montrer = visible && !recouvert && disposition !== "reduit";
+  // largeur de l'écran scindé réglable en tirant le filet de gauche (Jordan, 16/12/2026 : pas tous les mêmes écrans) ;
+  // gardée sur le poste, double-clic = largeur d'origine. Pendant le glissement la page web est masquée (elle capterait la souris).
+  const [largeur, setLargeur] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(CLE_LARGEUR)); return v > 0 ? v : null; } catch { return null; } });
+  const [glisse, setGlisse] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const borner = (l: number) => Math.round(Math.min(Math.max(l, 380), Math.max(420, window.innerWidth - 420)));
+  const tirer = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const droite = section.current?.getBoundingClientRect().right ?? window.innerWidth;
+    let l = largeur ?? 0;
+    setGlisse(true);
+    const bouge = (ev: PointerEvent) => { l = borner(droite - ev.clientX); setLargeur(l); };
+    const fin = () => {
+      window.removeEventListener("pointermove", bouge); window.removeEventListener("pointerup", fin);
+      setGlisse(false);
+      try { if (l > 0) localStorage.setItem(CLE_LARGEUR, String(l)); } catch { /* facultatif */ }
+    };
+    window.addEventListener("pointermove", bouge); window.addEventListener("pointerup", fin);
+  };
+  const reinitialiser = () => { setLargeur(null); try { localStorage.removeItem(CLE_LARGEUR); } catch { /* facultatif */ } };
+  const montrer = visible && !recouvert && disposition !== "reduit" && !glisse;
 
   // placement de la vue native sur la zone réservée (pixels physiques), les autres vues hors de l'écran
   useEffect(() => {
@@ -160,7 +190,13 @@ export function PanneauNavigateur({ vues, actif, setActif, disposition, setDispo
   if (!vue || disposition === "reduit") return null;
   const B = `${APPUI} ${BOUTON_SECONDAIRE} min-h-[30px] px-2 text-[12.5px]`;
   return (
-    <section data-navigateur className={`${disposition === "plein" ? "flex-1" : "w-[48%] max-w-[1100px] min-w-[420px]"} h-full shrink-0 flex flex-col border-l-2 border-[var(--vz-accent-hi)] bg-[var(--vz-surface)]`}>
+    <section ref={section} data-navigateur style={disposition === "scinde" && largeur ? { width: borner(largeur) } : undefined}
+      className={`${disposition === "plein" ? "flex-1" : largeur ? "" : "w-[48%] max-w-[1100px] min-w-[420px]"} relative h-full shrink-0 flex flex-col border-l-2 border-[var(--vz-accent-hi)] bg-[var(--vz-surface)]`}>
+      {disposition === "scinde" && (
+        <div role="separator" aria-orientation="vertical" aria-label="Largeur du navigateur (tirer ; double-clic : largeur d'origine)"
+          title="Tirer pour élargir ou réduire le navigateur · double-clic : largeur d'origine" onPointerDown={tirer} onDoubleClick={reinitialiser}
+          className={`absolute -left-[5px] top-0 bottom-0 z-10 w-[9px] cursor-col-resize hover:bg-[var(--vz-accent-hi)]/40 ${glisse ? "bg-[var(--vz-accent-hi)]/40" : ""}`} />
+      )}
       <header className="flex flex-wrap items-center gap-1.5 border-b border-[var(--vz-border)] px-2.5 py-2">
         <Globe className="w-4 h-4 shrink-0 text-[var(--vz-accent-hi)]" />
         {vues.length > 1 ? (

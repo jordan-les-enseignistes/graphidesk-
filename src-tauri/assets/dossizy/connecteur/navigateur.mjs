@@ -12,6 +12,16 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
       fs.appendFileSync(path.join(d, "navigateur.jsonl"), JSON.stringify({ t: new Date().toISOString(), ...quoi }) + "\n");
     } catch { /* journal facultatif */ }
   };
+  // résultat d'une tâche FreshProcess préparée, lu par GraphiDesk (carte de fin : « à archiver » seulement quand la tâche est faite,
+  // « à faire à la main » sinon) — freshprocess.json de la session, écrit aussi quand l'outil échoue
+  const noterResultatFp = (id, tache, res) => {
+    try {
+      const f = path.join(S.dossierSession(id), "freshprocess.json");
+      const v = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
+      v.taches = { ...(v.taches || {}), [tache]: { ...res, t: new Date().toISOString() } };
+      fs.writeFileSync(f, JSON.stringify(v, null, 2));
+    } catch { /* facultatif */ }
+  };
   const apres = async (s, page) => {
     await page.waitForLoadState("domcontentloaded", { timeout: 15000 }).catch(() => {});
     await new Promise((r) => setTimeout(r, 700));
@@ -46,6 +56,11 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
       journal(a.id, { action: "achat_refuse", compte: s.compte.id, element: (entree ? info.formulaireTexte : libelle).slice(0, 120), adresse: page.url() });
       return { refus: repondre(texte({ refuse: `action d'achat refusée (« ${(entree ? info.formulaireTexte : libelle).slice(0, 80)} ») : c'est au graphiste de commander et payer.`,
         ARRET: "Le panier est prêt ? Préviens le graphiste (batizy_message : ce qui est dans le panier, quantités, options, prix) et termine ton tour." })) };
+    }
+    const gestion = N.refusGestion(s.compte, info, { entree });
+    if (gestion) {
+      journal(a.id, { action: "gestion_refusee", compte: s.compte.id, element: libelle.slice(0, 120), raison: gestion, adresse: page.url() });
+      return { refus: repondre(texte({ refuse: `action refusée dans FreshProcess (${gestion}).`, regle: N.MESSAGE_GESTION })) };
     }
     if (!entree && info.href && !/^javascript:|^#/.test(info.href) && !N.siteAutorise(info.href, s.compte.sites))
       return { refus: repondre(texte({ refuse: `ce lien mène hors des sites du compte : ${info.href}` })) };
@@ -141,6 +156,8 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
     const info = await N.decrireElement(loc);
     const interdit = N.champInterdit(info);
     if (interdit) { journal(a.id, { action: "saisie_refusee", compte: s.compte.id, champ: info.name || info.id, raison: interdit }); return repondre(texte({ refuse: interdit + " : jamais rempli par l'IA, le graphiste le fait lui-même dans la fenêtre" })); }
+    const gestion = N.refusGestion(s.compte, info, { saisie: true });
+    if (gestion) { journal(a.id, { action: "saisie_refusee", compte: s.compte.id, champ: info.name || info.placeholder || info.label, raison: gestion }); return repondre(texte({ refuse: `saisie refusée dans FreshProcess (${gestion}).`, regle: N.MESSAGE_GESTION })); }
     if (a.entree) { const g = await controler(a, s, page, loc, { entree: true }); if (g.refus) return g.refus; }
     await loc.fill(a.texte, { timeout: 15000 });
     if (a.entree) await loc.press("Enter");
@@ -155,6 +172,7 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
   }, (a) => proteger(async () => {
     const { s, page } = await ouvrirSession(a);
     if (paiement(s, page)) return repondre(texte({ ARRET: N.messageArret({ paiement: true }) }));
+    if (N.estGestion(s.compte)) return repondre(texte({ refuse: "choix dans une liste refusé dans FreshProcess (statut, dépendance, alerte du client…).", regle: N.MESSAGE_GESTION }));
     const loc = N.element(page, a.ref);
     try { await loc.selectOption({ label: a.option }, { timeout: 8000 }); } catch { await loc.selectOption(a.option, { timeout: 8000 }); }
     journal(a.id, { action: "choix", compte: s.compte.id, option: a.option });
@@ -220,6 +238,83 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
     for (let i = 2; fs.existsSync(f); i++) f = path.join(S.dossierApercus(a.id), base2 + "_" + i + ".png");
     await page.screenshot({ path: f, fullPage: a.page_entiere, timeout: 30000 });
     return repondre(texte({ capture: f, adresse: page.url() }), image(f));
+  }));
+
+  serveur.registerTool("freshprocess_tache_faite", {
+    title: "FreshProcess : passer une tâche interne en « Fait »",
+    description: "Passe en « Fait » une tâche INTERNE d'un projet FreshProcess (seul moyen permis de changer un statut). Liste blanche : " +
+      "GRAPHISME - Préparation des fichiers, tâches ST – … (sous-traitance), BAT VT, BAT mairie. Refusé si la tâche n'y est pas ou si son réglage " +
+      "« Alerter le client une fois terminée » affiche un modèle de mail. À faire seulement APRÈS la note (et le fichier) de la tâche.",
+    inputSchema: { ...base, ref: z.string().describe("numéro de commande du projet, ex. CO2612-6083"), tache: z.string().describe("nom de la tâche tel qu'affiché, ex. GRAPHISME - Préparation des fichiers") },
+  }, (a) => proteger(async () => {
+    const c = N.compte(a.compte);
+    if (!N.estGestion(c)) throw new Error("ce compte n'est pas un compte FreshProcess");
+    const { s, page } = await ouvrirSession(a);
+    const r = await N.fpTacheFaite(page, new URL(c.depart).origin, a.ref, a.tache);
+    journal(a.id, { action: "tache_faite", compte: c.id, ref: a.ref, tache: r.tache || a.tache, resultat: r.ok ? "fait" : r.deja ? "deja" : r.refuse || (r.connexion ? "connexion" : "echec") });
+    if (r.connexion) return repondre(texte({ ARRET: N.messageArret({ connexion_demandee: true }) }));
+    return rapport(s, page, r, { complet: false });
+  }));
+
+  serveur.registerTool("freshprocess_preparer_tache", {
+    title: "FreshProcess : préparer une tâche interne en une fois",
+    description: "Pour GRAPHISME - Préparation des fichiers, VT - Préparation BAT / BAT VT, BAT mairie : ajoute la note (le CHEMIN du dossier sur le " +
+      "serveur, SEUL : rien d'autre), dépose le PDF dans Éléments, puis passe la tâche en Fait. Tout est contrôlé AVANT d'écrire (tâche interne, " +
+      "réglage « Alerter le client ») et l'outil est rejouable : une note ou un fichier déjà présents ne sont pas refaits. TOUJOURS l'utiliser " +
+      "pour ces tâches, plutôt que les clics un par un. faite=false : note et fichier seulement (ex. VT faite par le client).",
+    inputSchema: { ...base, ref: z.string().describe("numéro de commande du projet, ex. CO2612-6083"), tache: z.string().describe("nom de la tâche tel qu'affiché"),
+      chemin: z.string().describe("chemin du dossier sur le serveur, seul, ex. Z:\\M\\…\\FAB_CO2612-6063"),
+      fichier: z.string().optional().describe("PDF à déposer dans Éléments (le dernier BAT en date…)"), faite: z.boolean().optional().describe("passer en Fait (oui par défaut)"),
+      essai: z.boolean().optional().describe("essai : lit seulement et dit ce qui serait fait, sans rien écrire") },
+  }, (a) => proteger(async () => {
+    const c = N.compte(a.compte);
+    if (!N.estGestion(c)) throw new Error("ce compte n'est pas un compte FreshProcess");
+    const { s, page } = await ouvrirSession(a);
+    let r;
+    try { r = await N.fpPreparerTache(page, new URL(c.depart).origin, { ref: a.ref, tache: a.tache, chemin: a.chemin, fichier: a.fichier, faite: a.faite !== false, essai: !!a.essai }); }
+    catch (e) { if (!a.essai) noterResultatFp(a.id, a.tache, { resultat: "incomplet", detail: String(e.message || e).slice(0, 300) }); throw e; }
+    if (r.essai) return rapport(s, page, r, { complet: false });
+    journal(a.id, { action: "tache_preparee", compte: c.id, ref: a.ref, tache: r.tache || a.tache, note: r.note, depot: r.depot, statut: r.statut, resultat: r.ok ? "ok" : r.refuse || r.refus_fait || (r.connexion ? "connexion" : "incomplet") });
+    noterResultatFp(a.id, r.tache || a.tache, { resultat: r.ok ? "fait" : r.connexion ? "connexion" : (r.refuse || r.refus_fait) ? "refus" : "incomplet",
+      detail: r.refuse || r.refus_fait || "", note: r.note || "", depot: r.depot || "", statut: r.statut || "" });
+    if (r.connexion) return repondre(texte({ ARRET: N.messageArret({ connexion_demandee: true }) }));
+    return rapport(s, page, r, { complet: false });
+  }));
+
+  serveur.registerTool("freshprocess_preparer_envoi_bat", {
+    title: "FreshProcess : préparer l'envoi du BAT (sans envoyer)",
+    description: "Ouvre l'enveloppe de la tâche GRAPHISME - BAT Client et PRÉPARE l'envoi : remplace le début du message du gabarit " +
+      "(« Bonjour, / Veuillez trouver ci-joint, votre BAT. ») par le texte validé du message FreshProcess (« Bonjour, » sans nom, la phrase, les " +
+      "questions), joint le PDF du BAT. Ne touche JAMAIS aux destinataires, au sujet, à « Activer l'envoi automatique » ni à ENVOYER : la fenêtre " +
+      "reste ouverte, le graphiste complète, relit et envoie lui-même. BAT déjà envoyé (pas de nouveau message) : refus, rien n'est touché. " +
+      "Après l'appel, NE navigue plus dans cette fenêtre (le brouillon serait perdu).",
+    inputSchema: { ...base, ref: z.string().describe("numéro de commande du projet, ex. CO2612-6083"), texte: z.string().describe("le texte validé, qui remplace « Bonjour, / Veuillez trouver ci-joint, votre BAT. »"),
+      fichier: z.string().optional().describe("PDF du BAT à joindre (BAT monté)"), tache: z.string().optional().describe("si la tâche porte un autre nom que « GRAPHISME - BAT Client »") },
+  }, (a) => proteger(async () => {
+    const c = N.compte(a.compte);
+    if (!N.estGestion(c)) throw new Error("ce compte n'est pas un compte FreshProcess");
+    const { s, page } = await ouvrirSession(a);
+    const r = await N.fpPreparerEnvoiBat(page, new URL(c.depart).origin, { ref: a.ref, texte: a.texte, fichier: a.fichier, tache: a.tache || undefined });
+    journal(a.id, { action: "envoi_bat_prepare", compte: c.id, ref: a.ref, resultat: r.pret ? "pret" : r.refuse || (r.connexion ? "connexion" : "incomplet"), piece_jointe: r.piece_jointe });
+    if (r.connexion) return repondre(texte({ ARRET: N.messageArret({ connexion_demandee: true }) }));
+    return rapport(s, page, r, { complet: false });
+  }));
+
+  serveur.registerTool("freshprocess_tache_ouvrir", {
+    title: "FreshProcess : ouvrir le panneau d'une tâche",
+    description: "Ouvre le panneau (Notes / Éléments) d'une tâche d'un projet FreshProcess, de façon fiable : TOUJOURS l'utiliser plutôt que de cliquer " +
+      "soi-même sur le nom de la tâche. Le panneau reste ouvert : ensuite navigateur_saisir dans l'éditeur de note puis navigateur_cliquer sur " +
+      "« AJOUTER », ou (onglet elements) navigateur_televerser pour déposer un fichier. Ne change rien par lui-même.",
+    inputSchema: { ...base, ref: z.string().describe("numéro de commande du projet, ex. CO2612-6083"), tache: z.string().describe("nom de la tâche tel qu'affiché"),
+      onglet: z.enum(["notes", "elements"]).optional().describe("onglet à afficher (notes par défaut)") },
+  }, (a) => proteger(async () => {
+    const c = N.compte(a.compte);
+    if (!N.estGestion(c)) throw new Error("ce compte n'est pas un compte FreshProcess");
+    const { s, page } = await ouvrirSession(a);
+    const r = await N.fpTacheOuvrir(page, new URL(c.depart).origin, a.ref, a.tache, a.onglet);
+    journal(a.id, { action: "tache_ouverte", compte: c.id, ref: a.ref, tache: r.tache || a.tache, resultat: r.panneau || r.refuse || (r.connexion ? "connexion" : "echec") });
+    if (r.connexion) return repondre(texte({ ARRET: N.messageArret({ connexion_demandee: true }) }));
+    return rapport(s, await apres(s, page), r);
   }));
 
   serveur.registerTool("navigateur_fermer", {

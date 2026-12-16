@@ -169,9 +169,10 @@ const CONSIGNE_LIVRABLES: &str = "Pieces d'un dossier FreshProcess (agence d'ens
 livrables = ce qu'il faut produire pour ce dossier d'apres le DEVIS et les taches / notes FreshProcess (seulement ce qui est demande ou prevu), chacun avec sa raison \
 en quelques mots (d'ou elle vient). ids possibles : maquette (maquette a plat de l'enseigne), mise_en_situation (photomontage sur la facade), bat (BAT de l'enseigne), \
 vt (BAT VT : visite technique, cotes a relever sur place), provisoire (affiche ou adhesif provisoire pendant les travaux), mairie (BAT ou dossier pour la mairie : \
-declaration prealable, autorisation d'enseigne), bat_definitif (BAT remis aux cotes d'une visite technique deja faite). La maquette est necessaire des qu'il y a un BAT \
+declaration prealable, autorisation d'enseigne), bat_definitif (BAT remis aux cotes d'une visite technique deja faite), sous_traitance (impression \
+ou fabrication COMMANDEE chez un fournisseur en ligne, ex. Pixartprinting : etiquettes, autocollants, flyers, baches imprimees par le fournisseur). La maquette est necessaire des qu'il y a un BAT \
 ou une mise en situation.";
-const SCHEMA_LIVRABLES: &str = r#"{"type":"object","properties":{"livrables":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","enum":["maquette","mise_en_situation","bat","vt","provisoire","mairie","bat_definitif"]},"raison":{"type":"string"}},"required":["id","raison"],"additionalProperties":false}}},"required":["livrables"],"additionalProperties":false}"#;
+const SCHEMA_LIVRABLES: &str = r#"{"type":"object","properties":{"livrables":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","enum":["maquette","mise_en_situation","bat","vt","provisoire","mairie","bat_definitif","sous_traitance"]},"raison":{"type":"string"}},"required":["id","raison"],"additionalProperties":false}}},"required":["livrables"],"additionalProperties":false}"#;
 
 fn media(nom: &str) -> Option<&'static str> {
     match Path::new(nom).extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
@@ -190,7 +191,7 @@ fn demander_ia(pieces: &[Piece], livrables: bool) -> Result<Value, String> {
     let mut images = 0;
     for p in pieces {
         // création : le début des PDF suffit (nom du projet, adhérent, adresse) ; livrables : le devis en entier
-        if let Some(t) = &p.texte { texte.push_str(&format!("\n\n--- PDF « {} » ---\n{}", p.nom, t.chars().take(if livrables { 5000 } else { 1500 }).collect::<String>())); }
+        if let Some(t) = &p.texte { texte.push_str(&format!("\n\n--- {} « {} » ---\n{}", if p.nom.to_lowercase().ends_with(".pdf") { "PDF" } else { "Texte" }, p.nom, t.chars().take(if livrables { 5000 } else { 1500 }).collect::<String>())); }
         let Some(b) = &p.contenu_base64 else { continue };
         if let Some(m) = media(&p.nom) {
             if images < max_images {

@@ -171,9 +171,14 @@ pub struct ResumeSession {
     /// en attente : depuis quand (envoi du BAT) et relances déjà faites (dates) — pour « À relancer »
     attente_depuis: Option<String>,
     relances: Vec<String>,
+    /// relance décalée (Jordan, 16/12/2026) : { jusqu: date, raison, t } — rien à relancer avant cette date
+    report: Option<Value>,
     /// en attente de la MAIRIE (pas du client) : relances espacées, badge « Mairie » (Jordan, 07/12/2026). Renseigné seulement
     /// en attente : qui dépose la demande, « nous » ou « client » (vide si l'IA ne l'a pas encore noté)
     mairie: Option<String>,
+    /// tâches FreshProcess préparées par DossIzy (freshprocess.json : résultat de freshprocess_preparer_tache par tâche, et le signal
+    /// « VérifIzy conforme » déjà envoyé) — Jordan, 16/12/2026 : le dossier n'est « à archiver » qu'une fois la tâche faite
+    freshprocess: Option<Value>,
 }
 
 /// Le dossier attend-il le retour du client ?
@@ -258,8 +263,61 @@ pub fn atelier_relance(id: String, mode: Option<String>) -> Result<usize, String
     let iso = horodatage().0;
     v["relances"].as_array_mut().ok_or("relances illisibles")?.push(json!(iso));
     let n = v["relances"].as_array().map(|a| a.len()).unwrap_or(0);
+    if let Some(o) = v.as_object_mut() { o.remove("report"); }   // relance faite : le report éventuel n'a plus lieu d'être
     ecrire_json(&f, &v)?;
     noter_journal(&d, &format!("Relance n°{n} du client faite{}.", mode.as_deref().map(|m| format!(" ({m})")).unwrap_or_default()))?;
+    Ok(n)
+}
+
+/// Relance DÉCALÉE (Jordan, 16/12/2026, AKENA : la cliente a répondu, le dossier est bloqué de leur côté) : pas de relance avant
+/// `jusqu` (AAAA-MM-JJ), avec la raison ; notée au journal. Une relance faite ensuite efface le report.
+#[tauri::command]
+pub fn atelier_relance_decaler(id: String, jusqu: String, raison: String) -> Result<(), String> {
+    let raison = raison.trim().to_string();
+    if raison.is_empty() { return Err("Indique la raison du report.".into()); }
+    let jusqu = jusqu.trim().to_string();
+    let ok = jusqu.len() == 10 && jusqu.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
+    if !ok { return Err("Date invalide.".into()); }
+    if jusqu.as_str() <= &horodatage().0[..10] { return Err("Choisis une date à venir.".into()); }
+    let en_clair = format!("{}/{}/{}", &jusqu[8..10], &jusqu[5..7], &jusqu[..4]);
+    let d = dossier(&id)?;
+    let f = d.join("attente_client.json");
+    let mut v = lire_json(&f).filter(|v| v["attente"] == true).ok_or("Ce dossier n'attend pas de retour client.")?;
+    v["report"] = json!({ "jusqu": jusqu, "raison": raison, "t": horodatage().0 });
+    ecrire_json(&f, &v)?;
+    noter_journal(&d, &format!("Relance décalée au {en_clair} : {raison}"))
+}
+
+/// VérifIzy a jugé la FAB conforme (Jordan, 16/12/2026) : c'est seulement maintenant que DossIzy prépare la tâche FreshProcess
+/// « GRAPHISME - Préparation des fichiers ». Le signal part UNE fois par dossier (noté dans freshprocess.json) : un message réveille l'IA.
+/// Renvoie false s'il était déjà parti.
+#[tauri::command]
+pub fn atelier_preparation_fp(id: String, texte: String, depuis: String) -> Result<bool, String> {
+    let d = dossier(&id)?;
+    // en attente du client ou archivé : rien (le message sortirait le dossier de l'attente)
+    if attente_client(&d) || archive(&d) { return Ok(false); }
+    let f = d.join("freshprocess.json");
+    let mut v = lire_json(&f).unwrap_or_else(|| json!({}));
+    // déjà parti pour CETTE validation de la FAB (`depuis`) ; une refabrication validée plus tard relance le cycle
+    if v["preparation_demandee"].as_str().map(|t| t >= depuis.as_str()).unwrap_or(false) { return Ok(false); }
+    if !v.is_object() { v = json!({}); }
+    v["preparation_demandee"] = json!(horodatage().0);
+    ecrire_json(&f, &v)?;
+    atelier_entree(id, NouvelleEntree { genre: "message".into(), etape: Some("fab".into()), question: None, texte: Some(texte), photos: None })?;
+    Ok(true)
+}
+
+/// Annule la dernière relance notée (bouton cliqué par erreur, ex. AKENA le 15/12/2026)
+#[tauri::command]
+pub fn atelier_relance_annuler(id: String) -> Result<usize, String> {
+    let d = dossier(&id)?;
+    let f = d.join("attente_client.json");
+    let mut v = lire_json(&f).filter(|v| v["attente"] == true).ok_or("Ce dossier n'attend pas de retour client.")?;
+    let a = v["relances"].as_array_mut().filter(|a| !a.is_empty()).ok_or("Aucune relance à annuler.")?;
+    a.pop();
+    let n = a.len();
+    ecrire_json(&f, &v)?;
+    noter_journal(&d, &format!("Dernière relance annulée (notée par erreur) : {n} relance{} au compteur.", if n > 1 { "s" } else { "" }))?;
     Ok(n)
 }
 
@@ -370,8 +428,10 @@ pub fn atelier_lister() -> Result<Vec<ResumeSession>, String> {
         let att = if attente_client { lire_json(&e.path().join("attente_client.json")) } else { None };
         let attente_depuis = att.as_ref().and_then(|v| v["t"].as_str().map(String::from));
         let relances = att.as_ref().and_then(|v| v["relances"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())).unwrap_or_default();
+        let report = att.as_ref().map(|v| v["report"].clone()).filter(|r| r["jusqu"].is_string());
         let mairie = if attente_client { en_mairie(&e.path(), session.as_ref()) } else { None };
-        v.push(ResumeSession { id, demande, session, non_lues, archive, attente_client, repris, retour_client, attente_depuis, relances, mairie });
+        let freshprocess = lire_json(&e.path().join("freshprocess.json"));
+        v.push(ResumeSession { id, demande, session, non_lues, archive, attente_client, repris, retour_client, attente_depuis, relances, report, mairie, freshprocess });
     }
     v.sort_by(|a, b| b.demande["cree"].as_str().unwrap_or("").cmp(a.demande["cree"].as_str().unwrap_or("")));
     Ok(v)
@@ -731,6 +791,32 @@ mod tests {
         assert_eq!(atelier_relance(id.clone(), Some("mail".into())).unwrap(), 1);
         assert_eq!(atelier_relance(id.clone(), None).unwrap(), 2);
         assert_eq!(atelier_lister().unwrap()[0].relances.len(), 2);
+        // relance cliquée par erreur : annulée ; report avec raison (date à venir obligatoire), effacé par la relance suivante
+        assert_eq!(atelier_relance_annuler(id.clone()).unwrap(), 1);
+        assert!(atelier_relance_decaler(id.clone(), "2020-01-01".into(), "x".into()).is_err());
+        assert!(atelier_relance_decaler(id.clone(), "2999-01-15".into(), "  ".into()).is_err());
+        assert!(atelier_relance_decaler(id.clone(), "15/01/2999".into(), "x".into()).is_err());
+        atelier_relance_decaler(id.clone(), "2999-01-15".into(), "La cliente a répondu : maquettes en cours chez eux".into()).unwrap();
+        let rp = atelier_lister().unwrap()[0].report.clone().unwrap();
+        assert_eq!(rp["jusqu"], "2999-01-15");
+        assert_eq!(atelier_relance(id.clone(), None).unwrap(), 2);
+        assert!(atelier_lister().unwrap()[0].report.is_none());
+        // VérifIzy conforme : le signal « prépare la tâche FreshProcess » ne part qu'une fois, et réveille l'IA (message) ;
+        // jamais pendant l'attente du client (il l'en sortirait)
+        assert!(!atelier_preparation_fp(id.clone(), "VérifIzy : FAB conforme".into(), "2026-12-16T16:10:00Z".into()).unwrap());
+        assert!(atelier_lister().unwrap()[0].attente_client);
+        let attente_avant = lire_json(&dossier(&id).unwrap().join("attente_client.json")).unwrap();
+        ecrire_json(&dossier(&id).unwrap().join("attente_client.json"), &json!({ "attente": false })).unwrap();
+        let avant = entrees(&dossier(&id).unwrap(), None).len();
+        assert!(atelier_preparation_fp(id.clone(), "VérifIzy : FAB conforme".into(), "2026-12-16T16:10:00Z".into()).unwrap());
+        assert!(!atelier_preparation_fp(id.clone(), "VérifIzy : FAB conforme".into(), "2026-12-16T16:10:00Z".into()).unwrap());
+        assert_eq!(entrees(&dossier(&id).unwrap(), None).len(), avant + 1);
+        assert!(atelier_lister().unwrap()[0].freshprocess.as_ref().unwrap()["preparation_demandee"].is_string());
+        // refabrication validée plus tard : nouveau cycle, le signal repart
+        assert!(atelier_preparation_fp(id.clone(), "VérifIzy : FAB conforme".into(), "2999-01-01T00:00:00Z".into()).unwrap());
+        let _ = fs::remove_file(dossier(&id).unwrap().join("freshprocess.json"));
+        for e in fs::read_dir(dossier(&id).unwrap().join("entrees")).unwrap().flatten() { if e.file_name().to_string_lossy().ends_with("_message.json") && fs::read_to_string(e.path()).unwrap_or_default().contains("VérifIzy : FAB conforme") { let _ = fs::remove_file(e.path()); } }
+        ecrire_json(&dossier(&id).unwrap().join("attente_client.json"), &attente_avant).unwrap();
         // attente de la mairie : seulement une fois le BAT mairie validé PUIS envoyé ; bouton manuel prioritaire
         assert_eq!(atelier_lister().unwrap()[0].mairie, None);
         let ent = dossier(&id).unwrap().join("entrees");

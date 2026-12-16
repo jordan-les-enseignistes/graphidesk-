@@ -29,6 +29,8 @@ export const ETAPES = [
   { id: "rangement", titre: "Rangement sur le serveur" },
   { id: "mails", titre: "Brouillon message FreshProcess" },
   { id: "fab", titre: "Fichiers de FAB" },
+  // commande chez un fournisseur en ligne (Jordan, 16/12/2026) : panier préparé par l'IA, commandé et payé par le graphiste
+  { id: "sous_traitance", titre: "Sous-traitance (commande fournisseur)" },
   // dossier déjà fabriqué qui revient (Jordan, 07/12/2026) : ajoutée par le bouton « Refabrication », jamais à la création
   { id: "refab", titre: "Refabrication" },
 ];

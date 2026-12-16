@@ -13,7 +13,7 @@ import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { ExternalLink,
   AlertTriangle, Archive, BarChart3, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock, Copy, Eye, FileText, FolderKanban, FolderOpen, HelpCircle,
-  FileImage, Hammer, Hourglass, ImagePlus, LayoutDashboard, Laptop, Loader2, Mic, Phone, Server, Upload, Mail, Moon, PanelRight, PencilLine, Plus, RotateCcw, Search, Send, Settings, ShieldCheck, Sparkles, Square, Sun, X, Zap,
+  FileImage, Hammer, Hourglass, ImagePlus, CalendarClock, LayoutDashboard, Laptop, Loader2, Mic, Phone, Server, Upload, Mail, Moon, PanelRight, PencilLine, Plus, RotateCcw, Search, Send, Settings, ShieldCheck, Sparkles, Square, Sun, X, Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { TexteLiens } from "@/components/batizy/TexteLiens";
@@ -31,13 +31,15 @@ import { APPUI, BOUTON_PRINCIPAL, BOUTON_SECONDAIRE, CARTE, FIGTREE, LogoBatizy,
 import { PanneauStatistiques } from "@/components/batizy/Statistiques";
 import { FenetreCompte, FenetreOutils, PanneauReglages, type OngletReglages } from "@/components/batizy/Reglages";
 import { PanneauNavigateur, PastilleNavigateur, useNavigateurIntegre } from "@/components/batizy/PanneauNavigateur";
+import { ficheProjetFp, fpProjet, fpTaches, ouvrirCompte, piecesCollecteFp, type TacheFp } from "@/lib/batizy/navigateur";
 import { etatCompte } from "@/lib/batizy/compte";
 import { etatOutils, type EtatOutils } from "@/lib/batizy/outils";
 import { compteAClasser, ecrireLaissezPasser, envoyerPropositions, exporterPreferences, synchroniserConsignes } from "@/lib/batizy/consignes";
 import {
   ETAPES_ATELIER, LIBELLE_STATUT, MODELES_BAT, arreterClaude, fabFaite, derniereVersion, estCachee, refabriquer, noterDevisRefab, REF_COMMANDE, creerSession, deposerPhoto, derniereLigne, duree, envoyerEntree, envoyerMaintenant, etatClaude, etatGlobal,
-  imageLocale, lancerClaude, lirePieces, detecterLivrables, etapesOrdonnees, estSuite, etatRelance, relanceFaite, texteRelance, enMairie, fixerMairie, libelleMairie, seuilRelance, copierPourFreshProcess, surCopieFreshProcess, envoiEnClair, deposerPiece, devisDolibarr, refDolibarr, type DevisDolibarrDossizy, estImage, groupeDossier, lireSession, listerSessions, archiverSession, attenteClient, batParti, attendVisite, changerChemin, derniereActivite, infoRelance, lierDossier, livrablesCites, mo, placeSession, renommerSession, suiviLire, suiviNoter, nomDepuisChemin, quiSurEtape, recapDossier, tempsDossier, ticClaude, titreEtape, type Entree, type EtapeSession,
+  imageLocale, lancerClaude, lirePieces, detecterLivrables, etapesOrdonnees, estSuite, etatRelance, relanceFaite, decalerRelance, texteDepuisHtml, annulerRelance, reportEnCours, texteRelance, enMairie, fixerMairie, libelleMairie, seuilRelance, copierPourFreshProcess, surCopieFreshProcess, envoiEnClair, deposerPiece, devisDolibarr, refDolibarr, type DevisDolibarrDossizy, estImage, groupeDossier, lireSession, listerSessions, archiverSession, attenteClient, batParti, attendVisite, changerChemin, derniereActivite, infoRelance, lierDossier, livrablesCites, mo, placeSession, renommerSession, suiviLire, suiviNoter, nomDepuisChemin, quiSurEtape, recapDossier, tempsDossier, ticClaude, titreEtape, type Entree, type EtapeSession,
   type EtatClaude, type EtatSession, type IdEtape, type LecturePieces, type LivrableDetecte, type ModeleBat, type QuestionSession, type ResumeSession, type StatutEtape, type TempsDossier, type TourClaude, type TypeEntree,
+  attendPreparationFp, demanderPreparationFp, preparationEnCoursFp, preparationFp, validationFab,
 } from "@/lib/batizy/atelier";
 
 /** Dictée vocale de Windows (Win+H) dans le champ qui a le focus */
@@ -282,8 +284,10 @@ interface PiloteVerif {
   enAttenteDossizy: boolean;
 }
 
-function CarteLivrable({ etape, mails, envoi, attente, onValider, onCorriger, onZoom, vz, verif, onCorrectionsVerif }: {
+function CarteLivrable({ etape, mails, envoi, attente, onValider, onCorriger, onZoom, vz, verif, onCorrectionsVerif, onMailEnvoye }: {
   etape: EtapeSession; mails?: TexteMail[]; envoi: boolean; vz?: PiloteVerif;
+  /** nouveau texte ajouté APRÈS l'envoi validé (réponse, question reposée…) : « Message envoyé » le remet en attente du client */
+  onMailEnvoye?: () => Promise<unknown>;
   /** fichiers de FAB : où en est la vérification VérifIzy du dossier (on vérifie AVANT de valider, Jordan 30/11/2026) */
   verif?: VerificationDossier | null;
   /** les points VérifIzy à corriger, préparés en message de correction pour l'IA (Jordan ajoute sa décision puis envoie) */
@@ -312,7 +316,7 @@ function CarteLivrable({ etape, mails, envoi, attente, onValider, onCorriger, on
           ))}
         </div>
       )}
-      {mails && mails.map((m) => <CarteMail key={m.t} m={m} />)}
+      {mails && mails.map((m, k) => <CarteMail key={m.t} m={m} onEnvoye={k === mails.length - 1 && etape.statut === "valide" ? onMailEnvoye : undefined} />)}
       {etape.fichiers.length > 0 && !mails && (
         <div className="flex flex-wrap gap-1.5">
           {etape.fichiers.map((f) => (
@@ -333,10 +337,11 @@ function CarteLivrable({ etape, mails, envoi, attente, onValider, onCorriger, on
           {attente === "validation" ? "Validation envoyée" : "Correction envoyée"} : DossIzy la prend en compte dès qu'il a fini ce qu'il est en train de faire.
         </div>
       )}
-      {etape.statut === "a_valider" && !choix && !attente && (etape.id === "mails" ? (
-        // le message FreshProcess n'est pas un livrable à valider : on l'envoie (ou on demande une correction)
+      {etape.statut === "a_valider" && !choix && !attente && (etape.id === "mails" || etape.id === "sous_traitance" ? (
+        // le message FreshProcess n'est pas un livrable à valider : on l'envoie (ou on demande une correction) ;
+        // la sous-traitance non plus : c'est le graphiste qui commande et paie, puis le note (Jordan, 16/12/2026)
         <div className="flex flex-wrap gap-2 pt-1">
-          <button type="button" disabled={envoi} onClick={() => onValider(true)} className={BOUTON_PRINCIPAL + " min-h-[40px] text-[14px]"}>{envoi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Message envoyé</button>
+          <button type="button" disabled={envoi} onClick={() => onValider(true)} className={BOUTON_PRINCIPAL + " min-h-[40px] text-[14px]"}>{envoi ? <Loader2 className="w-4 h-4 animate-spin" /> : etape.id === "mails" ? <Send className="w-4 h-4" /> : <Check className="w-4 h-4" />} {etape.id === "mails" ? "Message envoyé" : "Commande passée"}</button>
           <button type="button" disabled={envoi} onClick={onCorriger} className={BOUTON_SECONDAIRE + " min-h-[40px] text-[14px]"}><PencilLine className="w-4 h-4" /> Demander une correction</button>
         </div>
       ) : etape.id === "fab" && vz && !verifOk(verif ?? null) ? (
@@ -451,8 +456,9 @@ function CarteLivrable({ etape, mails, envoi, attente, onValider, onCorriger, on
 }
 
 /** Texte d'un envoi FreshProcess : carte à part (enveloppe, bord accent, police du texte à copier), à coller à la place de « Bonjour, / Veuillez trouver ci-joint, votre BAT. » */
-function CarteMail({ m }: { m: { txt: string; destinataire: string; fichier: string | null; quand: string | null } }) {
+function CarteMail({ m, onEnvoye }: { m: { txt: string; destinataire: string; fichier: string | null; quand: string | null }; onEnvoye?: () => Promise<unknown> }) {
   const [copie, setCopie] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
   const copier = async () => {
     try { await copierPourFreshProcess(m.txt); setCopie(true); setTimeout(() => setCopie(false), 2000); }
     catch { toast.error("Copie impossible : sélectionne le texte à la main"); }
@@ -467,6 +473,12 @@ function CarteMail({ m }: { m: { txt: string; destinataire: string; fichier: str
         <button type="button" onClick={() => void copier()} className={PETIT_BOUTON + " shrink-0"}>{copie ? <><Check className="w-4 h-4" /> Copié</> : <><Copy className="w-4 h-4" /> Copier</>}</button>
       </div>
       <div className="rounded-xl bg-[var(--vz-surface)] border border-[var(--vz-border)] px-4 py-3 text-[14.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] select-text" onCopy={surCopieFreshProcess}>{m.txt}</div>
+      {/* texte envoyé (réponse, question reposée au client…) : le dossier repasse en « Attente retour client » en un clic (Jordan, 16/12/2026) */}
+      {onEnvoye && (
+        <button type="button" disabled={envoi} onClick={() => { setEnvoi(true); void onEnvoye().finally(() => setEnvoi(false)); }}
+          title="Tu as envoyé ce message : le dossier repasse en « Attente retour client » (relances comptées à partir d'aujourd'hui)"
+          className={BOUTON_PRINCIPAL + " self-start min-h-[38px] text-[14px]"}>{envoi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Message envoyé : en attente du client</button>
+      )}
     </div>
   );
 }
@@ -604,6 +616,9 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
     } catch (err) { toast.error(`Mes Dossiers : ${String(err instanceof Error ? err.message : err)}`); }
   };
   const elements = useMemo(() => (etat ? construireFil(etat, claude?.tours ?? [], attente) : []), [etat, claude?.tours, attente]);
+  const dernierMail = elements.map((x) => x.k).lastIndexOf("mail");   // seul le dernier texte à envoyer propose « Message envoyé »
+  // dernier envoi validé par le graphiste (livrable « Message FreshProcess ») : un texte plus récent est une réponse à envoyer
+  const envoiValide = [...(etat?.session?.journal ?? [])].reverse().find((j) => j.par === "jordan" && j.etape === "mails")?.t ?? "";
   // validations / corrections envoyées que l'IA n'a pas encore lues : la carte du livrable l'affiche tout de suite (sinon les
   // boutons restent là plusieurs minutes et on reclique)
   const enAttente = useMemo(() => {
@@ -695,6 +710,7 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
   const attentesDossizy = useVerifizyDirect((st) => st.attentesDossizy);
   // points d'une analyse préparés en correction : quand le message part, la vérification attend la FAB corrigée
   const lienVerif = useRef<{ conversationId: string; reponses: string[]; precision: string } | null>(null);
+  const [misEnAttente, setMisEnAttente] = useState(false);   // « En attente du client » de l'en-tête en cours
   if (!etat) return <div className="flex-1 grid place-items-center text-[var(--vz-muted)]"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   const s = etat.session;
   const actif = !!claude?.actif, tours = claude?.tours ?? [];
@@ -707,6 +723,12 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
   // FAB validée = dossier terminé : la carte de fin propose VérifIzy puis l'archivage (Jordan, 26/11/2026)
   const derniereFab = derniereVersion(s, "fab");
   const fabFaite = !!derniereFab?.active && derniereFab.statut === "valide";
+  // tâche FreshProcess « Préparation des fichiers » : préparée par DossIzy APRÈS VérifIzy conforme (Jordan, 16/12/2026)
+  const fpPrep = preparationFp(resume);
+  const fpDepuis = preparationEnCoursFp(resume);   // minutes depuis le signal « VérifIzy conforme », sans résultat
+  // en attente de DossIzy : avant le signal, ou signal parti depuis moins de 20 min ; au-delà, la tâche est à faire à la main
+  const fpEnAttente = !!resume && !fpPrep && (attendPreparationFp(resume) || (fpDepuis !== null && fpDepuis < 20));
+  const fpManque = !!resume && !fpPrep && fpDepuis !== null && fpDepuis >= 20;
   // VérifIzy : lancé et suivi d'ici, sans changer d'onglet (alpha) ; son rapport revient aussi ici (useVerification)
   const cheminVerif = dossierAVerifier(etat);
   const direct = etatDirect && memeChemin(etatDirect.chemin, cheminVerif) ? etatDirect : null;
@@ -762,7 +784,14 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
               className={`${APPUI} shrink-0 rounded-md px-1.5 py-0.5 underline hover:text-[var(--vz-text)] hover:bg-[var(--vz-surface2)] disabled:opacity-50 disabled:no-underline`}>Changer</button>
           </span>
         </div>
-        <span className={`hidden md:inline-flex rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${g.ton === "valider" || g.ton === "question" ? "bg-[var(--vz-ale-bg)] text-[var(--vz-ale)]" : g.ton === "fini" ? "bg-[var(--vz-ok-bg)] text-[var(--vz-ok)]" : "bg-[var(--bz-accent-bg)] text-[var(--vz-accent-hi)]"}`}>{g.libelle}</span>
+        <span className={`hidden md:inline-flex rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${g.ton === "valider" || g.ton === "question" ? "bg-[var(--vz-ale-bg)] text-[var(--vz-ale)]" : g.ton === "fini" ? "bg-[var(--vz-ok-bg)] text-[var(--vz-ok)]" : "bg-[var(--bz-accent-bg)] text-[var(--vz-accent-hi)]"}`}>{attente && !archive && !actif ? (resume && enMairie(resume) ? "Attente mairie" : "Attente client") : g.libelle}</span>
+        {/* repasser le dossier en « Attente retour client » à la main, à tout moment (Jordan, 16/12/2026 : question reposée au
+            client en cours de route, le dossier ne pouvait plus y retourner seul) */}
+        {!attente && !archive && !actif && (
+          <button type="button" disabled={misEnAttente} onClick={() => { setMisEnAttente(true); void mettreEnAttenteClient(id, moi, queryClient, etat.demande.dossier.nom).then(() => onArchive()).finally(() => setMisEnAttente(false)); }}
+            title="Le dossier attend une réponse du client : il passe dans « Attente retour client » (relances comptées à partir de maintenant)" className={PETIT_BOUTON}>
+            {misEnAttente ? <Loader2 className="w-4 h-4 animate-spin" /> : <Hourglass className="w-4 h-4" />} En attente du client</button>
+        )}
         {actif && <button type="button" onClick={() => void arreter()} className={PETIT_BOUTON} title="Arrêter DossIzy sur ce dossier (il reprendra à ta prochaine action)"><Square className="w-3.5 h-3.5" /> Arrêter DossIzy</button>}
         <button type="button" disabled={!dossierClient?.chemin} onClick={() => dossierClient?.chemin && void invoke("batizy_ouvrir", { chemin: dossierClient.chemin })}
           title={dossierClient?.chemin ? dossierClient.chemin : "Pas encore créé : DossIzy le crée au rangement sur le serveur"} className={PETIT_BOUTON}>
@@ -793,11 +822,21 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
             </Bulle>
           );
           if (x.k === "suivi") return <Suivi key={`v${i}`} lignes={x.lignes} />;
+          // FAB validée mais DossIzy travaille encore (tâche « Préparation des fichiers » dans FreshProcess : note, BAT déposé, Fait) :
+          // pas encore « à archiver » (Jordan, 16/12/2026)
+          if (x.k === "fin" && fabFaite && !archive && actif) return (
+            <div key="fin" className={`${CARTE} self-center w-full max-w-[680px] p-4 flex flex-col gap-2 border-[var(--bz-accent-bord)]`}>
+              <p className="m-0 flex items-center gap-2 text-[15px] font-semibold"><Loader2 className="w-5 h-5 animate-spin text-[var(--vz-accent-hi)]" /> La FAB est terminée : DossIzy finit le nécessaire avant l'archivage.</p>
+              <p className="m-0 text-[13.5px] text-[var(--vz-muted)]">Dans FreshProcess : note avec le chemin du dossier FAB, dernier BAT déposé sur la tâche « Préparation des fichiers », puis tâche passée en Fait. Tu pourras archiver le dossier dès qu'il aura fini.</p>
+            </div>
+          );
           if (x.k === "fin" && fabFaite && !archive) return (
             <div key="fin" className={`${CARTE} self-center w-full max-w-[680px] p-4 flex flex-col gap-3 border-[var(--vz-ok)]`}>
               <p className="m-0 flex items-center gap-2 text-[15px] font-semibold">
-                {verif?.etat === "a_corriger" ? <AlertTriangle className="w-5 h-5 text-[var(--vz-err)]" /> : verif && !verifOk(verif) ? <ShieldCheck className="w-5 h-5 text-[var(--vz-ale)]" /> : <CheckCircle2 className="w-5 h-5 text-[var(--vz-ok)]" />}
-                {verifOk(verif) ? `La FAB est terminée et vérifiée dans VérifIzy (${LIBELLE_VERIF[verif!.etat].toLowerCase()}) : le dossier est à archiver.`
+                {verifOk(verif) && fpEnAttente ? <Hourglass className="w-5 h-5 text-[var(--vz-accent-hi)]" /> : verifOk(verif) && ((fpPrep && fpPrep.resultat !== "fait") || fpManque) ? <AlertTriangle className="w-5 h-5 text-[var(--vz-ale)]" /> : verif?.etat === "a_corriger" ? <AlertTriangle className="w-5 h-5 text-[var(--vz-err)]" /> : verif && !verifOk(verif) ? <ShieldCheck className="w-5 h-5 text-[var(--vz-ale)]" /> : <CheckCircle2 className="w-5 h-5 text-[var(--vz-ok)]" />}
+                {verifOk(verif) && fpEnAttente ? "La FAB est conforme dans VérifIzy : DossIzy va préparer la tâche FreshProcess « Préparation des fichiers »."
+                  : verifOk(verif) && ((fpPrep && fpPrep.resultat !== "fait") || fpManque) ? "La FAB est conforme, mais la tâche FreshProcess « Préparation des fichiers » n'a pas pu être faite : fais-la à la main (voir le message de DossIzy)."
+                  : verifOk(verif) ? `La FAB est terminée et vérifiée dans VérifIzy (${LIBELLE_VERIF[verif!.etat].toLowerCase()}) : le dossier est à archiver.`
                   : verif?.etat === "a_corriger" ? "La FAB est terminée, mais VérifIzy a trouvé des points à corriger."
                   : verif?.etat === "questions" ? "La FAB est terminée : VérifIzy attend tes réponses."
                   : verif?.etat === "en_cours" ? "La FAB est terminée : vérification VérifIzy en cours."
@@ -806,7 +845,8 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
               <p className="m-0 text-[13.5px] text-[var(--vz-muted)]">Archiver ici archive aussi la vérification dans VérifIzy (et inversement). Le dossier reste consultable dans « Archivés ».</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={verifierFab} className={(verifOk(verif) ? BOUTON_SECONDAIRE : BOUTON_PRINCIPAL) + " min-h-[38px] text-[14px]"}><ShieldCheck className="w-4 h-4" /> {verif ? "Voir la vérification" : "Passer le dossier dans VérifIzy"}</button>
-                <button type="button" onClick={() => void archiverAvecEnvoi(id, moi, queryClient).then((libere) => { if (libere !== null) onArchive(true); })} className={(verif && !verifOk(verif) ? BOUTON_SECONDAIRE : BOUTON_PRINCIPAL) + " min-h-[38px] text-[14px]"}><Archive className="w-4 h-4" /> Archiver le dossier</button>
+                <button type="button" disabled={verifOk(verif) && fpEnAttente} title={verifOk(verif) && fpEnAttente ? "DossIzy prépare d'abord la tâche FreshProcess (un dossier archivé ne serait plus repris)" : undefined}
+                  onClick={() => void archiverAvecEnvoi(id, moi, queryClient).then((libere) => { if (libere !== null) onArchive(true); })} className={(verif && !verifOk(verif) ? BOUTON_SECONDAIRE : BOUTON_PRINCIPAL) + " min-h-[38px] text-[14px] disabled:opacity-50"}><Archive className="w-4 h-4" /> Archiver le dossier</button>
                 <button type="button" onClick={() => { setTexte("@"); setMention({ debut: 0, requete: "", i: 0 }); setTimeout(() => saisie.current?.focus(), 0); }} className={BOUTON_SECONDAIRE + " min-h-[38px] text-[14px]"}><Plus className="w-4 h-4" /> Ajouter un livrable</button>
                 {!refab && <button type="button" onClick={() => setRefab(true)} className={BOUTON_SECONDAIRE + " min-h-[38px] text-[14px]"}><Hammer className="w-4 h-4" /> Refabrication</button>}
               </div>
@@ -830,13 +870,17 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
                 return (
                   <div className={`rounded-xl border px-3.5 py-3 flex flex-col gap-2 ${rl.due ? "border-[var(--vz-err-bord)] bg-[var(--vz-err-bg)]" : "border-[var(--vz-border)]"}`}>
                     <span className="text-[13.5px]"><b>{rl.mairie ? "BAT mairie" : "BAT"} envoyé le {envoye}</b> · J+{rl.jours} ouvré{rl.jours > 1 ? "s" : ""}
-                      {rl.due ? ` · ${rl.numero === 1 ? "1re" : `${rl.numero}e`} ${rl.mairie ? "demande de nouvelles de la mairie" : "relance"} à faire${rl.appel ? " (un appel est conseillé)" : ""}` : infoRelance(resume) ? "" : ` · ${rl.mairie ? "prochain point mairie" : "prochaine relance"} à J+${seuilRelance(resume, rl.numero)}`}</span>
-                    {(() => { const i = infoRelance(resume); return i && <span className="flex items-center gap-1.5 text-[13.5px]"><CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--vz-ok)]" /><span><b className="text-[var(--vz-ok)]">{i.fait}</b> · {i.suite}</span></span>; })()}
+                      {rl.due ? ` · ${rl.numero === 1 ? "1re" : `${rl.numero}e`} ${rl.mairie ? "demande de nouvelles de la mairie" : "relance"} à faire${rl.appel ? " (un appel est conseillé)" : ""}` : infoRelance(resume) || reportEnCours(resume) ? "" : ` · ${rl.mairie ? "prochain point mairie" : "prochaine relance"} à J+${seuilRelance(resume, rl.numero)}`}</span>
+                    {(() => { const i = infoRelance(resume); return i && !reportEnCours(resume) && <span className="flex flex-wrap items-center gap-1.5 text-[13.5px]"><CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--vz-ok)]" /><span><b className="text-[var(--vz-ok)]">{i.fait}</b> · {i.suite}</span>
+                      <button type="button" onClick={() => void annulerRelance(resume.id).then(() => { toast.success(`Dernière relance annulée${resume.demande.dossier.id ? " (pense à retirer son commentaire dans Mes Dossiers)" : ""}`); onArchive(); }).catch((e) => toast.error(String(e)))}
+                        className={`${APPUI} ml-1 text-[12.5px] text-[var(--vz-muted)] underline underline-offset-2 hover:text-[var(--vz-text)]`}>Annuler (notée par erreur)</button></span>; })()}
+                    <LigneReport r={resume} />
                     <div className="flex flex-wrap gap-2">
                       {/* demande déposée par nous : pas de texte pour le client (c'est nous qui suivons la mairie) */}
                       {!(rl.mairie && resume.mairie === "nous") && <button type="button" onClick={() => void copierRelance(resume)} className={PETIT_BOUTON}><Copy className="w-4 h-4" /> Copier un texte de relance</button>}
                       <button type="button" onClick={() => void noterRelance(resume, "mail", moi, queryClient).then(() => onArchive())} className={PETIT_BOUTON}><Mail className="w-4 h-4" /> {rl.mairie ? "Fait par mail" : "Relancé par mail"}</button>
                       <button type="button" onClick={() => void noterRelance(resume, "téléphonique", moi, queryClient).then(() => onArchive())} className={PETIT_BOUTON}><Phone className="w-4 h-4" /> {rl.mairie ? "Fait par téléphone" : "Relancé par téléphone"}</button>
+                      <DecalerRelance r={resume} onFait={() => onArchive()} />
                     </div>
                     {/* correction à la main de la détection automatique (Jordan, 07/12/2026 : « un bouton c'est ok, mais ça doit être auto ») */}
                     <button type="button" onClick={() => void basculerMairie(resume, !rl.mairie, moi, queryClient).then(() => onArchive())}
@@ -896,15 +940,18 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
             );
           }
           if (x.k === "mail") return (
-            <Bulle key={`m${i}`} de="claude" t={x.t} entete={entete}><CarteMail m={x} /></Bulle>
+            <Bulle key={`m${i}`} de="claude" t={x.t} entete={entete}><CarteMail m={x}
+              onEnvoye={i === dernierMail && !attente && !archive && !actif ? () => mettreEnAttenteClient(id, moi, queryClient, etat.demande.dossier.nom).then(() => onArchive()) : undefined} /></Bulle>
           );
           if (x.k === "livrable") return (
             <Bulle key={`l${x.etape.id}`} de="claude" t={x.t} entete={entete}>
               <CarteLivrable etape={x.etape} mails={x.mails} envoi={envoi} attente={enAttente.get(x.etape.id)} vz={vz} verif={verif} onZoom={(liste, n) => setZoom({ liste, i: n })}
+                onMailEnvoye={x.etape.id === "mails" && !attente && !archive && !actif && !!x.mails?.length && x.mails[x.mails.length - 1].t > envoiValide
+                  ? () => mettreEnAttenteClient(id, moi, queryClient, etat.demande.dossier.nom).then(() => onArchive()) : undefined}
                 onCorrectionsVerif={verif ? () => preparerCorrection(texteCorrectionsVerif(verif)) : undefined}
                 onValider={(suite) => void envoyer({ type: "validation", etape: x.etape.id,
-                  texte: x.etape.id === "mails" ? "Message envoyé au client par FreshProcess." : suite ? "Validé : passe à l'étape suivante." : "Validé, mais EN STANDBY : ne lance pas l'étape suivante, attends que je te la demande." },
-                  x.etape.id === "mails" ? "Message noté comme envoyé" : suite ? `${x.etape.titre} validé, DossIzy enchaîne` : `${x.etape.titre} validé (en standby)`)} onCorriger={() => corriger(x.etape.id)} />
+                  texte: x.etape.id === "mails" ? "Message envoyé au client par FreshProcess." : x.etape.id === "sous_traitance" ? "Commande passée chez le fournisseur par le graphiste (commandée et payée)." : suite ? "Validé : passe à l'étape suivante." : "Validé, mais EN STANDBY : ne lance pas l'étape suivante, attends que je te la demande." },
+                  x.etape.id === "mails" ? "Message noté comme envoyé" : x.etape.id === "sous_traitance" ? "Commande notée comme passée" : suite ? `${x.etape.titre} validé, DossIzy enchaîne` : `${x.etape.titre} validé (en standby)`)} onCorriger={() => corriger(x.etape.id)} />
             </Bulle>
           );
           if (x.k === "question") return (
@@ -1583,6 +1630,114 @@ const Section = ({ n, titre, aide, children }: { n: number; titre: string; aide?
   </section>
 );
 
+// =================================================================== « Choisir depuis FreshProcess » (Jordan, 16/12/2026)
+/** Mes tâches FreshProcess (À faire / en cours d'abord, puis Bloquées) : le projet choisi est lu dans FreshProcess et joint au
+ *  dossier comme une pièce texte — plus besoin de capture. Lecture seule, avec le compte FreshProcess du navigateur de DossIzy. */
+export function ChoixFreshProcess({ onFiche }: { onFiche: (f: File[]) => void }) {
+  const [etat, setEtat] = useState<"charge" | "pret" | "erreur">("charge");
+  const [taches, setTaches] = useState<TacheFp[]>([]);
+  const [message, setMessage] = useState<{ texte: string; compte?: string } | null>(null);
+  const [lu, setLu] = useState<string | null>(null);          // heure de la dernière lecture
+  const [encours, setEncours] = useState<string | null>(null);
+  const [joints, setJoints] = useState<string[]>([]);
+  const [filtre, setFiltre] = useState("");
+  const charger = useCallback(async () => {
+    setEtat("charge"); setMessage(null);
+    try {
+      const r = await fpTaches();
+      if (r.erreur_compte) { setMessage({ texte: r.erreur_compte }); setEtat("erreur"); return; }
+      if (r.connexion) { setMessage({ texte: "FreshProcess demande une connexion.", compte: r.compte }); setEtat("erreur"); return; }
+      if (!r.trouve) { setMessage({ texte: `Ton nom (${r.moi || "?"}) n'apparaît pas dans la page Tâches de FreshProcess : vérifie ses filtres.` }); setEtat("erreur"); return; }
+      setTaches((r.taches ?? []).filter((x) => x.statut !== "Fait" && x.statut !== "Refusé"));
+      setLu(new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
+      setEtat("pret");
+    } catch (e) { setMessage({ texte: String(e instanceof Error ? e.message : e) }); setEtat("erreur"); }
+  }, []);
+  useEffect(() => { void charger(); }, [charger]);
+  const prendre = async (t: TacheFp) => {
+    if (encours) return;
+    setEncours(t.titre); setMessage(null);
+    try {
+      const p = await fpProjet(t.ref);
+      if (p.connexion) { setMessage({ texte: "FreshProcess demande une connexion.", compte: p.compte }); return; }
+      onFiche([ficheProjetFp(t, p), ...piecesCollecteFp(p.collecte)]);
+      setJoints((j) => [...j, t.titre]);
+    } catch (e) { setMessage({ texte: `Lecture du projet ${t.ref} impossible : ${String(e instanceof Error ? e.message : e)}` }); }
+    finally { setEncours(null); }
+  };
+  const q = filtre.trim().toLowerCase();
+  const visibles = taches.filter((x) => !q || x.titre.toLowerCase().includes(q));
+  const groupes = [
+    { titre: "À faire", liste: visibles.filter((x) => x.statut !== "Bloqué") },
+    { titre: "Bloquées", liste: visibles.filter((x) => x.statut === "Bloqué") },
+  ].filter((g) => g.liste.length);
+  const PASTILLE: Record<string, string> = {
+    "A faire": "bg-[var(--vz-surface2)] text-[var(--vz-muted)]",
+    "En cours": "bg-[var(--vz-ok-bg)] text-[var(--vz-ok)]",
+    "Bloqué": "bg-[var(--vz-ale-bg)] text-[var(--vz-ale)]",
+  };
+  return (
+    <div className="rounded-xl border border-[var(--vz-border)] bg-[var(--vz-surface)] overflow-hidden">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--vz-border)]">
+        <FolderKanban className="w-4 h-4 shrink-0 text-[var(--vz-accent-hi)]" />
+        <div className="min-w-0 flex-1">
+          <div className="text-[14px] font-semibold">Mes dossiers FreshProcess</div>
+          <div className="text-[12.5px] text-[var(--vz-muted)]">Choisis le dossier : DossIzy lit le projet lui-même, sans capture.</div>
+        </div>
+        {etat === "pret" && taches.length > 5 && (
+          <label className="flex items-center gap-1.5 rounded-lg border border-[var(--vz-border)] bg-[var(--vz-surface2)] px-2 py-1">
+            <Search className="w-3.5 h-3.5 text-[var(--vz-muted)]" />
+            <input value={filtre} onChange={(e) => setFiltre(e.target.value)} placeholder="Filtrer" aria-label="Filtrer les dossiers"
+              className="w-[120px] bg-transparent text-[13px] text-[var(--vz-text)] outline-none placeholder:text-[var(--vz-muted)]" />
+          </label>
+        )}
+        <button type="button" onClick={() => void charger()} disabled={etat === "charge"} title={lu ? `Lu à ${lu} · recharger` : "Recharger"}
+          className={`${APPUI} grid place-items-center w-8 h-8 rounded-lg text-[var(--vz-muted)] hover:text-[var(--vz-text)] hover:bg-[var(--vz-surface2)]`}>
+          {etat === "charge" ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}</button>
+      </div>
+      {etat === "charge" && !taches.length && (
+        <div className="flex items-center gap-2 px-4 py-4 text-[13px] text-[var(--vz-muted)]"><Loader2 className="w-4 h-4 animate-spin" /> Lecture de tes tâches dans FreshProcess…</div>
+      )}
+      {etat === "pret" && !groupes.length && <div className="px-4 py-4 text-[13px] text-[var(--vz-muted)]">{q ? "Aucun dossier ne correspond." : "Aucune tâche à faire ou bloquée à ton nom."}</div>}
+      {groupes.length > 0 && (
+        <div className="max-h-[300px] overflow-y-auto">
+          {groupes.map((g) => (
+            <div key={g.titre}>
+              <div className="sticky top-0 z-[1] bg-[var(--vz-surface)] px-4 pt-2.5 pb-1 text-[11px] font-bold uppercase tracking-wide text-[var(--vz-muted)]">{g.titre} · {g.liste.length}</div>
+              <ul className="m-0 p-0 list-none">
+                {g.liste.map((x) => {
+                  const joint = joints.includes(x.titre), charge = encours === x.titre;
+                  return (
+                    <li key={x.titre}>
+                      <button type="button" disabled={!!encours || joint} onClick={() => void prendre(x)}
+                        className={`${APPUI} w-full text-left flex items-center gap-3 px-4 py-2.5 border-t border-[var(--vz-border)] ${joint ? "bg-[var(--bz-accent-bg)]" : "hover:bg-[var(--vz-surface2)]"}`}>
+                        <span style={MONO} className="shrink-0 rounded-md bg-[var(--vz-surface2)] px-1.5 py-0.5 text-[11.5px] text-[var(--vz-muted)]">{x.ref}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13.5px]"><b className="font-semibold">{x.client}</b>{x.projet && <span className="text-[var(--vz-muted)]"> — {x.projet}</span>}</span>
+                          <span className="block truncate text-[12px] text-[var(--vz-muted)]">{x.tache}{x.dates && x.dates !== "-" ? ` · ${x.dates}` : ""}</span>
+                        </span>
+                        {charge ? <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[var(--vz-accent-hi)]" />
+                          : joint ? <span className="flex shrink-0 items-center gap-1 text-[12px] font-semibold text-[var(--vz-accent-hi)]"><Check className="w-4 h-4" /> Joint</span>
+                          : <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${PASTILLE[x.statut] ?? PASTILLE["A faire"]}`}>{x.statut || "A faire"}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {message && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--vz-border)] px-4 py-2.5 text-[13px] text-[var(--vz-muted)]">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--vz-ale)]" /> <span className="min-w-0 flex-1">{message.texte}</span>
+          {message.compte && <button type="button" onClick={() => void ouvrirCompte(message.compte!).catch((e) => toast.error(String(e)))} className={PETIT_BOUTON}>Se connecter à FreshProcess</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function NouveauDossier({ prenom, onCreee, onAnnuler }: { prenom: string; onCreee: (id: string) => void; onAnnuler?: () => void }) {
   const moi = useAuthStore((st) => st.profile?.id ?? null);
   const [chemin, setChemin] = useState("");
@@ -1644,7 +1799,8 @@ function NouveauDossier({ prenom, onCreee, onAnnuler }: { prenom: string; onCree
     return () => window.removeEventListener("paste", coller);
   });
   useEffect(() => {
-    const lisibles = pieces.filter((f) => estImage(f) || /\.eml$/i.test(f.name) || /\.pdf$/i.test(f.name));
+    // fiche FreshProcess (.txt) comprise : « Choisir depuis FreshProcess » ne joint aucune capture (Jordan, 16/12/2026)
+    const lisibles = pieces.filter((f) => estImage(f) || /\.(eml|pdf|txt)$/i.test(f.name));
     if (!lisibles.length) { setLecture(null); return; }
     const n = ++tour.current;
     setLit(true); setErreurLecture(null);
@@ -1703,9 +1859,8 @@ function NouveauDossier({ prenom, onCreee, onAnnuler }: { prenom: string; onCree
         let texteDevis = "";
         if (doli?.fichier) {
           const nomDevis = await deposerPiece(id, doli.fichier);
-          const notes = [doli.notes?.publique?.trim() && `note publique : ${doli.notes.publique.trim()}`, doli.notes?.privee?.trim() && `note privée : ${doli.notes.privee.trim()}`].filter(Boolean).join(" ; ");
-          texteDevis = `
-Devis de la commande ${doli.ref}, récupéré automatiquement dans Dolibarr : « ${nomDevis} » (dossier « pieces » de la session)${notes ? ` — ${notes}` : ""}.`;
+          const notes = [doli.notes?.publique?.trim() && `note publique :\n${texteDepuisHtml(doli.notes.publique)}`, doli.notes?.privee?.trim() && `note privée :\n${texteDepuisHtml(doli.notes.privee)}`].filter(Boolean).join("\n\n");
+          texteDevis = `\n\nDevis de la commande ${doli.ref}, récupéré automatiquement dans Dolibarr : « ${nomDevis} » (dossier « pieces » de la session).${notes ? `\n\n${notes}` : ""}`;
         }
         await envoyerEntree(id, { type: "photo", photos,
           texte: `Pièces FreshProcess jointes au dossier${autres.length ? ` (dans le dossier « pieces » de la session : ${autres.join(" ; ")})` : ""}${texteDevis}` });
@@ -1720,7 +1875,7 @@ Devis de la commande ${doli.ref}, récupéré automatiquement dans Dolibarr : «
       <header className="shrink-0 flex items-center justify-between gap-4 border-b border-[var(--vz-border)] px-8 py-4">
         <div className="min-w-0">
           <h1 style={SORA} className="m-0 font-bold text-[20px] tracking-[-0.3px]">Nouveau dossier</h1>
-          <p className="m-0 text-[13px] text-[var(--vz-muted)]">Dépose les pièces FreshProcess : DossIzy trouve le client et son dossier sur le serveur.</p>
+          <p className="m-0 text-[13px] text-[var(--vz-muted)]">Choisis ton dossier FreshProcess ou dépose ses pièces : DossIzy trouve le client et son dossier sur le serveur.</p>
         </div>
         {onAnnuler && <button type="button" onClick={onAnnuler} className={PETIT_BOUTON}><X className="w-4 h-4" /> Annuler</button>}
       </header>
@@ -1728,6 +1883,8 @@ Devis de la commande ${doli.ref}, récupéré automatiquement dans Dolibarr : «
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-[880px] mx-auto px-8 py-8">
           <Section n={1} titre="Pièces FreshProcess" aide="Capture du dossier, mails (.eml), PDF, photos… tout ce que tu as. Elles sont jointes au dossier.">
+            <ChoixFreshProcess onFiche={(f) => ajouter(f)} />
+            <div className="flex items-center gap-3 text-[12px] text-[var(--vz-muted)]"><span className="h-px flex-1 bg-[var(--vz-border)]" />ou dépose les pièces (captures, mails, PDF)<span className="h-px flex-1 bg-[var(--vz-border)]" /></div>
             <div onDragOver={(e) => { e.preventDefault(); setSurvol(true); }} onDragLeave={() => setSurvol(false)}
               onDrop={(e) => { e.preventDefault(); setSurvol(false); ajouter(e.dataTransfer.files); }}
               onClick={() => champPieces.current?.click()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); champPieces.current?.click(); } }}
@@ -1989,10 +2146,11 @@ function Accueil({ prenom, sessions, occupes, onOuvrir, onNouveau, onChange }: {
                       {e.mairie ? "BAT mairie" : "BAT"} envoyé {envoiEnClair(e.depuis, e.jours)} jours ouvrés · <b className="text-[var(--vz-err)]">{e.mairie ? (e.numero === 1 ? "demander des nouvelles de la mairie" : `${e.numero}e point mairie`) : `${e.numero === 1 ? "1re" : `${e.numero}e`} relance`}</b>{e.appel ? " · un appel est conseillé" : ""}
                     </span>
                   </button>
-                  <span className="flex gap-2">
+                  <span className="flex flex-wrap justify-end gap-2">
                     {!(e.mairie && r.mairie === "nous") && <button type="button" onClick={() => void copierRelance(r)} className={PETIT_BOUTON}><Copy className="w-4 h-4" /> Copier le texte</button>}
                     <button type="button" onClick={() => void noterRelance(r, "mail", moi, queryClient).then(onChange)} className={PETIT_BOUTON}><Mail className="w-4 h-4" /> {e.mairie ? "Fait par mail" : "Relancé par mail"}</button>
                     <button type="button" onClick={() => void noterRelance(r, "téléphonique", moi, queryClient).then(onChange)} className={PETIT_BOUTON}><Phone className="w-4 h-4" /> {e.mairie ? "Fait par téléphone" : "Relancé par téléphone"}</button>
+                    <DecalerRelance r={r} onFait={onChange} />
                   </span>
                 </li>
               ))}
@@ -2057,7 +2215,8 @@ function Accueil({ prenom, sessions, occupes, onOuvrir, onNouveau, onChange }: {
                         </span>
                       </td>
                       <td className="px-4 py-3 hidden lg:table-cell max-w-0"><span className="flex min-w-0 items-center gap-2">{rl?.mairie && !travaille && <BadgeMairie r={r} court />}<span className={`block truncate text-[13px] ${archiver ? "font-semibold text-[var(--vz-ok)]" : "text-[var(--vz-muted)]"}`}>{rec}</span></span>
-                        {relance && <span className="flex items-center gap-1.5 min-w-0 text-[12.5px]" title={`${relance.fait} · ${relance.suite}`}><CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--vz-ok)]" /><span className="truncate"><b className="font-semibold text-[var(--vz-ok)]">{relance.fait}</b><span className="text-[var(--vz-muted)]"> · {relance.suite}</span></span></span>}</td>
+                        {r.attente_client && !r.archive && <LigneReport r={r} petit />}
+                        {relance && !reportEnCours(r) && <span className="flex items-center gap-1.5 min-w-0 text-[12.5px]" title={`${relance.fait} · ${relance.suite}`}><CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--vz-ok)]" /><span className="truncate"><b className="font-semibold text-[var(--vz-ok)]">{relance.fait}</b><span className="text-[var(--vz-muted)]"> · {relance.suite}</span></span></span>}</td>
                       <td className="px-4 py-3"><Main r={r} travaille={travaille} /></td>
                       <td className="px-4 py-3 text-right text-[12.5px] text-[var(--vz-muted)] whitespace-nowrap">{quand(derniere(r))}</td>
                     </tr>
@@ -2070,6 +2229,64 @@ function Accueil({ prenom, sessions, occupes, onOuvrir, onNouveau, onChange }: {
       </div>
     </section>
   );
+}
+
+// =================================================================== relance décalée (Jordan, 16/12/2026)
+/** « Décaler » : pas de relance avant une date, avec la raison (ex. AKENA : la cliente a répondu, le dossier est bloqué chez eux).
+ *  Noté au journal du dossier et, s'il est lié, dans Mes Dossiers (« Relance décalée : … »). */
+const dansJours = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+export function DecalerRelance({ r, onFait }: { r: ResumeSession; onFait: () => void }) {
+  const moi = useAuthStore((s) => s.profile?.id ?? null);
+  const queryClient = useQueryClient();
+  const [ouvert, setOuvert] = useState(false);
+  const [raison, setRaison] = useState("");
+  const [jusqu, setJusqu] = useState(dansJours(14));
+  const [occupe, setOccupe] = useState(false);
+  if (!ouvert) return <button type="button" onClick={(e) => { e.stopPropagation(); setOuvert(true); }} className={PETIT_BOUTON}><CalendarClock className="w-4 h-4" /> Décaler</button>;
+  const valider = async () => {
+    setOccupe(true);
+    try {
+      await decalerRelance(r.id, jusqu, raison);
+      const date = new Date(jusqu + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+      if (r.demande.dossier.id && moi) {
+        try { await ajouterCommentaire(r.demande.dossier.id, moi, `Relance décalée au ${date} : ${raison.trim()}`); void queryClient.invalidateQueries({ queryKey: ["dossiers"] }); }
+        catch { /* le report reste noté dans DossIzy */ }
+      }
+      toast.success(`Prochaine relance le ${date}`);
+      setOuvert(false); onFait();
+    } catch (e) { toast.error(String(e)); }
+    setOccupe(false);
+  };
+  const choix: Array<[string, number]> = [["1 semaine", 7], ["2 semaines", 14], ["1 mois", 30]];
+  return (
+    <div onClick={(e) => e.stopPropagation()} className="basis-full flex flex-col gap-2 rounded-xl border border-[var(--vz-border)] bg-[var(--vz-surface2)] p-3">
+      <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Pourquoi ? (retour du client, dossier bloqué de son côté…)
+        <textarea autoFocus value={raison} onChange={(e) => setRaison(e.target.value)} rows={2}
+          placeholder="Ex. La cliente a répondu : leur graphiste retravaille les maquettes, ils reviennent vers nous."
+          className="rounded-lg border border-[var(--vz-border)] bg-[var(--vz-surface)] px-2.5 py-2 text-[13.5px] text-[var(--vz-text)] outline-none focus:border-[var(--vz-accent-hi)]" />
+      </label>
+      <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[var(--vz-muted)]">
+        Prochaine relance :
+        {choix.map(([l, n]) => <button key={l} type="button" onClick={() => setJusqu(dansJours(n))}
+          className={`${APPUI} rounded-full border px-2.5 py-1 ${jusqu === dansJours(n) ? "border-[var(--vz-accent-hi)] text-[var(--vz-accent-hi)]" : "border-[var(--vz-border)]"}`}>{l}</button>)}
+        <input type="date" value={jusqu} min={dansJours(1)} onChange={(e) => setJusqu(e.target.value)} aria-label="Date de la prochaine relance"
+          className="rounded-lg border border-[var(--vz-border)] bg-[var(--vz-surface)] px-2 py-1 text-[13px] text-[var(--vz-text)]" />
+        <span className="ml-auto flex gap-2">
+          <button type="button" onClick={() => setOuvert(false)} className={PETIT_BOUTON}>Annuler</button>
+          <button type="button" disabled={occupe || !raison.trim() || !jusqu} onClick={() => void valider()} className={BOUTON_PRINCIPAL + " min-h-[36px] px-3 text-[13.5px]"}>
+            {occupe ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarClock className="w-4 h-4" />} Décaler</button>
+        </span>
+      </div>
+    </div>
+  );
+}
+/** « Relance décalée au mardi 6 janvier · raison » */
+export function LigneReport({ r, petit }: { r: ResumeSession; petit?: boolean }) {
+  const rp = reportEnCours(r);
+  if (!rp) return null;
+  return <span className={`flex items-center gap-1.5 min-w-0 ${petit ? "text-[12.5px]" : "text-[13.5px]"}`} title={`Relance décalée au ${rp.date} : ${rp.raison}`}>
+    <CalendarClock className={`${petit ? "w-3.5 h-3.5" : "w-4 h-4"} shrink-0 text-[var(--vz-accent-hi)]`} />
+    <span className={petit ? "truncate" : ""}><b className="font-semibold text-[var(--vz-accent-hi)]">Relance décalée au {rp.date}</b><span className="text-[var(--vz-muted)]"> · {rp.raison}</span></span></span>;
 }
 
 // =================================================================== liste des dossiers
@@ -2412,8 +2629,8 @@ export default function BatizyAtelier({ actif }: { actif: boolean }) {
         if (d.etat !== "trouve" || !d.fichier) return;
         try {
           const nom = await deposerPiece(r.id, d.fichier);
-          const notes = [d.notes?.publique?.trim() && `note publique : ${d.notes.publique.trim()}`, d.notes?.privee?.trim() && `note privée : ${d.notes.privee.trim()}`].filter(Boolean).join(" ; ");
-          await noterDevisRefab(r.id, nom, `Devis de la refabrication ${d.ref}, récupéré automatiquement dans Dolibarr : « ${nom} » (dossier « pieces » de la session)${notes ? ` — ${notes}` : ""}. C'est lui qui fait foi pour ce qu'il faut refaire.`);
+          const notes = [d.notes?.publique?.trim() && `note publique :\n${texteDepuisHtml(d.notes.publique)}`, d.notes?.privee?.trim() && `note privée :\n${texteDepuisHtml(d.notes.privee)}`].filter(Boolean).join("\n\n");
+          await noterDevisRefab(r.id, nom, `Devis de la refabrication ${d.ref}, récupéré automatiquement dans Dolibarr : « ${nom} » (dossier « pieces » de la session). C'est lui qui fait foi pour ce qu'il faut refaire.${notes ? `\n\n${notes}` : ""}`);
           void charger();
         } catch { devisCherches.current.delete(cle); }
       })();
@@ -2431,6 +2648,28 @@ export default function BatizyAtelier({ actif }: { actif: boolean }) {
       void mettreEnAttenteClient(r.id, moi, queryClient, r.demande.dossier.nom).then(() => void charger());
     }
   }, [sessions, occupes, moi, queryClient, charger]);
+  // VérifIzy a jugé la FAB conforme → DossIzy prépare la tâche FreshProcess « GRAPHISME - Préparation des fichiers » (Jordan,
+  // 16/12/2026 : pas avant). Vérifié toutes les minutes pour les dossiers concernés ; le signal part une fois (atelier_preparation_fp).
+  const verifsFp = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!moi) return;
+    const verifier = () => {
+      for (const r of sessions ?? []) {
+        if (!attendPreparationFp(r) || occupes.includes(r.id)) continue;
+        const avant = verifsFp.current.get(r.id);
+        if (avant && Date.now() - avant < 55_000) continue;
+        verifsFp.current.set(r.id, Date.now());
+        void verificationDuDossier(moi, r.demande.dossier.id ?? null, r.demande.refab?.chemin || r.demande.dossier.chemin || null).then(async (v) => {
+          if (!v || v.archive || !(v.etat === "conforme" || v.etat === "corrige")) return;
+          const texte = "VérifIzy a jugé la FAB conforme : prépare maintenant la tâche FreshProcess « GRAPHISME - Préparation des fichiers » avec freshprocess_preparer_tache (note = chemin du dossier FAB seul, dernier BAT en date déposé, passage en Fait). Si c'est impossible (pas de projet ou de compte FreshProcess, refus de l'outil), dis-le en une phrase.";
+          if (await demanderPreparationFp(r.id, texte, validationFab(r))) void charger();
+        }).catch(() => { /* réessayé à la minute suivante */ });
+      }
+    };
+    verifier();
+    const t = setInterval(verifier, 60_000);
+    return () => clearInterval(t);
+  }, [sessions, occupes, moi, charger]);
   // alpha : une vérification attendait la correction de DossIzy ; la FAB corrigée est représentée (nouveaux fichiers, l'IA a fini)
   // → VérifIzy reprend seul, avec les réponses de Jordan et le retour de DossIzy (Jordan, 30/11/2026)
   const attentesDossizy = useVerifizyDirect((st) => st.attentesDossizy);

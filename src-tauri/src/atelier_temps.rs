@@ -19,7 +19,7 @@ fn base_etape(e: &str) -> &str {
     match e.rfind("_v") { Some(i) if i > 0 && e[i + 2..].chars().all(|c| c.is_ascii_digit()) && e.len() > i + 2 => &e[..i], _ => e }
 }
 
-pub(crate) const ETAPES: [&str; 12] = ["analyse", "maquette", "mise_en_situation", "bat", "vt", "provisoire", "bat_definitif", "mairie", "rangement", "mails", "fab", "refab"];
+pub(crate) const ETAPES: [&str; 13] = ["analyse", "maquette", "mise_en_situation", "bat", "vt", "provisoire", "bat_definitif", "mairie", "rangement", "mails", "fab", "sous_traitance", "refab"];
 
 /// « 2026-11-25T11:30:27.346Z » → millisecondes depuis 1970 (UTC)
 pub(crate) fn ms_iso(s: &str) -> Option<u64> {

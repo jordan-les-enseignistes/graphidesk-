@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-const ACTIONS: &[&str] = &["lister", "modeles", "ajouter", "modifier", "supprimer", "ouvrir", "fermer", "navigateur"];
+const ACTIONS: &[&str] = &["lister", "modeles", "ajouter", "modifier", "supprimer", "ouvrir", "fermer", "navigateur", "fp_taches", "fp_projet"];
 
 fn moteur() -> PathBuf {
     crate::atelier_outils::outil("connecteur")
@@ -34,7 +34,9 @@ fn executer(action: &str, arg: Option<&str>) -> Result<Value, String> {
     let debut = Instant::now();
     loop {
         if enfant.try_wait().map_err(|e| e.to_string())?.is_some() { break; }
-        if debut.elapsed() > Duration::from_secs(60) { let _ = enfant.kill(); return Err("le navigateur ne répond pas (plus d'une minute)".into()); }
+        // lecture d'un projet FreshProcess (notes, pièces jointes téléchargées) : jusqu'à 3 minutes
+        let limite = if action.starts_with("fp_") { 180 } else { 60 };
+        if debut.elapsed() > Duration::from_secs(limite) { let _ = enfant.kill(); return Err(format!("le navigateur ne répond pas (plus de {} s)", limite)); }
         std::thread::sleep(Duration::from_millis(100));
     }
     let (sortie, erreurs) = (lo.join().unwrap_or_default(), le.join().unwrap_or_default());

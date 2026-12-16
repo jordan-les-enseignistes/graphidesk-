@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chercherDoublon, lireRubriques, rubriqueFranchise, suggerer, type Rubrique } from "@/lib/batizy/rubriques";
-import { AlertTriangle, Check, CheckCircle2, Globe, Pencil, Plus, Download, FlaskConical, KeyRound, Monitor, Moon, Palette, Sun, LogIn, LogOut, Trash2, User, Users, UserRound, XCircle, FileText, Loader2, Package, RefreshCw, Settings, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Copy, Eye, EyeOff, Globe, Pencil, Plus, Download, FlaskConical, KeyRound, Monitor, Moon, Palette, Sun, LogIn, LogOut, Trash2, User, Users, UserRound, XCircle, FileText, Loader2, Package, RefreshCw, Settings, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { useHasPermission } from "@/hooks/useHasPermission";
 import { useMajKit } from "@/hooks/useMajKit";
@@ -16,6 +16,7 @@ import {
   propositionsEnAttente, refuserProposition, supprimerPreference, synchroniserConsignes, validerProposition, type PropositionBase,
 } from "@/lib/batizy/consignes";
 import { connecterEtAttendre, deconnecterCompte, enregistrerJeton, etatCompte, ouvrirCreationJeton, type EtatCompte } from "@/lib/batizy/compte";
+import { enregistrerMonIdentifiant, listerMesIdentifiants, lireMonMotDePasse, supprimerMonIdentifiant, type MonIdentifiant } from "@/lib/sitesInternet";
 import { ajouterCompte, fermerCompte, lireSites, listerComptes, modelesComptes, modifierCompte, ouvrirCompte, supprimerCompte, type CompteNavigateur, type ModeleNavigateur } from "@/lib/batizy/navigateur";
 import { LIBELLE_STATUT, etatOutils, installerOutils, suivreInstallation, testerOutil, type EtatOutils, type Progression, type ResultatTest } from "@/lib/batizy/outils";
 
@@ -418,6 +419,95 @@ function SectionMesRegles({ onMaj }: { onMaj?: () => void }) {
 
 /** Navigateur DossIzy (15/12/2026) : les connexions du graphiste aux sites (fournisseurs, FreshProcess, Dolibarr). Un compte = un
  *  navigateur à part, avec ses propres connexions ; plusieurs comptes possibles chez un même fournisseur. */
+// ------------------------------------------------------------------ « Mes identifiants » (Jordan, 16/12/2026)
+/** Identifiants PERSONNELS (son FreshProcess, son Dolibarr…), visibles par toi seul, mot de passe chiffré : le bouton « Remplir »
+ *  du navigateur de DossIzy les propose en premier. Les identifiants communs à l'équipe restent dans « Sites internet ». */
+function SectionMesIdentifiants() {
+  const [liste, setListe] = useState<MonIdentifiant[] | null>(null);
+  const [form, setForm] = useState<{ id?: string; nom: string; url: string; identifiant: string; motDePasse: string; changerMdp: boolean } | null>(null);
+  const [vus, setVus] = useState<Record<string, string>>({});
+  const [occupe, setOccupe] = useState(false);
+  const [aSupprimer, setASupprimer] = useState<string | null>(null);
+  const charger = useCallback(async () => {
+    try { setListe(await listerMesIdentifiants()); } catch (x) { toast.error(String(x instanceof Error ? x.message : x)); setListe([]); }
+  }, []);
+  useEffect(() => { void charger(); }, [charger]);
+  const enregistrer = async () => {
+    if (!form) return;
+    setOccupe(true);
+    try {
+      await enregistrerMonIdentifiant({ id: form.id, nom: form.nom.trim(), url: form.url.trim(), identifiant: form.identifiant.trim(),
+        motDePasse: !form.id || form.changerMdp ? form.motDePasse : undefined });
+      toast.success("Identifiant enregistré (visible par toi seul)"); setForm(null); setVus({}); await charger();
+    } catch (x) { toast.error(String(x instanceof Error ? x.message : x)); }
+    setOccupe(false);
+  };
+  const voir = async (id: string) => {
+    if (vus[id] !== undefined) { setVus((v) => { const n = { ...v }; delete n[id]; return n; }); return; }
+    try { const m = await lireMonMotDePasse(id); setVus((v) => ({ ...v, [id]: m })); } catch (x) { toast.error(String(x)); }
+  };
+  const copier = async (id: string) => {
+    try { await navigator.clipboard.writeText(vus[id] ?? (await lireMonMotDePasse(id))); toast.success("Mot de passe copié"); } catch (x) { toast.error(String(x)); }
+  };
+  const CH = `${CHAMP} h-9`;
+  return (
+    <section className={`${CARTE} flex flex-col gap-3 p-4`}>
+      <div className="flex items-center gap-2.5">
+        <KeyRound className="w-5 h-5 text-[var(--vz-accent-hi)]" />
+        <h2 style={SORA} className="m-0 text-[16px] font-semibold">Mes identifiants</h2>
+        <span className="rounded-full bg-[var(--vz-surface2)] px-2 py-0.5 text-[11.5px] text-[var(--vz-muted)]">privés</span>
+      </div>
+      <p className="m-0 text-[13px] leading-relaxed text-[var(--vz-muted)]">
+        Tes identifiants personnels (ton FreshProcess, ton Dolibarr…) : visibles par toi seul, mot de passe chiffré. Dans le navigateur de
+        DossIzy, le bouton « Remplir » les propose en premier sur le bon site ; c'est toi qui cliques ensuite sur « Se connecter ».
+        Les accès communs à l'équipe restent dans « Sites internet ».
+      </p>
+      {liste === null ? <Loader2 className="w-4 h-4 animate-spin" /> : liste.length === 0 && !form ? (
+        <p className="m-0 text-[13.5px]">Aucun identifiant personnel pour l'instant.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {liste.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-[var(--vz-border)] bg-[var(--vz-surface)] px-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] font-semibold">{m.nom}</div>
+                <div className="truncate text-[12.5px] text-[var(--vz-muted)]">{[m.url, m.identifiant].filter(Boolean).join(" · ") || "—"}</div>
+              </div>
+              {m.a_mot_de_passe && <code className="rounded bg-[var(--vz-surface2)] px-2 py-0.5 font-mono text-[12.5px]">{vus[m.id] ?? "••••••••"}</code>}
+              {m.a_mot_de_passe && <button type="button" title={vus[m.id] !== undefined ? "Masquer" : "Afficher"} onClick={() => void voir(m.id)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-2`}>{vus[m.id] !== undefined ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>}
+              {m.a_mot_de_passe && <button type="button" title="Copier le mot de passe" onClick={() => void copier(m.id)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-2`}><Copy className="w-4 h-4" /></button>}
+              <button type="button" title="Modifier" onClick={() => setForm({ id: m.id, nom: m.nom, url: m.url ?? "", identifiant: m.identifiant ?? "", motDePasse: "", changerMdp: !m.a_mot_de_passe })} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-2`}><Pencil className="w-4 h-4" /></button>
+              {aSupprimer === m.id ? (
+                <span className="flex items-center gap-1.5 text-[12.5px]">Supprimer ?
+                  <button type="button" onClick={() => void supprimerMonIdentifiant(m.id).then(() => { setASupprimer(null); toast.success("Identifiant supprimé"); return charger(); }).catch((x) => toast.error(String(x)))} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-2 text-[var(--vz-err)]`}>Oui</button>
+                  <button type="button" onClick={() => setASupprimer(null)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-2`}>Non</button></span>
+              ) : <button type="button" title="Supprimer" onClick={() => setASupprimer(m.id)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[32px] px-2`}><Trash2 className="w-4 h-4" /></button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {form ? (
+        <div className="grid gap-2 rounded-xl border border-[var(--vz-border)] bg-[var(--vz-surface2)] p-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Nom<input className={CH} value={form.nom} placeholder="Mon FreshProcess" onChange={(e) => setForm({ ...form, nom: e.target.value })} /></label>
+          <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Adresse du site<input className={CH} value={form.url} placeholder="https://jmj-com.freshprocess.eu" onChange={(e) => setForm({ ...form, url: e.target.value })} /></label>
+          <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Identifiant<input className={CH} value={form.identifiant} autoComplete="off" onChange={(e) => setForm({ ...form, identifiant: e.target.value })} /></label>
+          <label className="flex flex-col gap-1 text-[12.5px] text-[var(--vz-muted)]">Mot de passe
+            {form.id && !form.changerMdp
+              ? <button type="button" onClick={() => setForm({ ...form, changerMdp: true })} className={`${APPUI} ${BOUTON_SECONDAIRE} h-9 px-3 text-[13px]`}>Changer le mot de passe</button>
+              : <input className={CH} type="password" autoComplete="new-password" value={form.motDePasse} onChange={(e) => setForm({ ...form, motDePasse: e.target.value })} />}
+          </label>
+          <div className="flex justify-end gap-2 sm:col-span-2">
+            <button type="button" onClick={() => setForm(null)} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[34px] px-3 text-[13px]`}>Annuler</button>
+            <button type="button" disabled={occupe || !form.nom.trim()} onClick={() => void enregistrer()} className={`${APPUI} ${BOUTON_PRINCIPAL} min-h-[34px] px-3 text-[13px]`}>
+              {occupe ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Enregistrer</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setForm({ nom: "", url: "", identifiant: "", motDePasse: "", changerMdp: true })} className={`${APPUI} ${BOUTON_SECONDAIRE} self-start min-h-[34px] px-3 text-[13px]`}><Plus className="w-4 h-4" /> Ajouter un identifiant</button>
+      )}
+    </section>
+  );
+}
+
 function SectionNavigateur() {
   const [comptes, setComptes] = useState<CompteNavigateur[] | null>(null);
   const [modeles, setModeles] = useState<ModeleNavigateur[]>([]);
@@ -740,6 +830,7 @@ export function PanneauReglages({ onFermer, ongletInitial = "compte", theme, onB
       {onglet === "compte" && <SectionCompte onMaj={recalculer} />}
 
       {onglet === "navigateur" && <SectionNavigateur />}
+      {onglet === "navigateur" && <SectionMesIdentifiants />}
 
       {onglet === "regles" && <SectionMesRegles onMaj={recalculer} />}
 

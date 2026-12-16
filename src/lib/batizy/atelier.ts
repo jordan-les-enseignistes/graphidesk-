@@ -22,6 +22,10 @@ export const ETAPES_ATELIER = [
   // FAB (Jordan, 26/11/2026) : seulement ce que DossIzy sait faire (recettes validées), le reste revient au graphiste.
   // Cochée par défaut (Jordan, 07/12/2026) : elle reste « à faire » jusqu'au bouton « Passer aux fichiers de FAB » (client d'accord)
   { id: "fab", titre: "Fichiers de FAB", detail: "Après le BAT validé : ce que DossIzy sait faire, le reste pour toi", defaut: true, bientot: false as boolean },
+  // Sous-traitance (Jordan, 16/12/2026, O My Sushi) : commande chez un fournisseur en ligne (Pixartprinting…). DossIzy relit les
+  // anciennes commandes et prépare le panier dans le navigateur ; le graphiste commande et paie, puis valide : le dossier ne
+  // passe « À archiver » qu'une fois la commande passée.
+  { id: "sous_traitance", titre: "Sous-traitance", detail: "Commande chez le fournisseur (Pixart…) : DossIzy prépare le panier, tu commandes", defaut: false },
   // dossier déjà fabriqué qui revient (Jordan, 07/12/2026) : ajoutée par le bouton « Refabrication », jamais à la création ni par « Demander »
   { id: "refab", titre: "Refabrication", detail: "Le brief du problème : DossIzy relit tout et recrée les étapes à refaire", defaut: false, cache: true },
 ] as const;
@@ -70,9 +74,49 @@ export interface Entree { id: string; t: string; type: TypeEntree; etape?: strin
 export interface ResumeSession { id: string; demande: Demande; session: Session | null; non_lues: number; archive: boolean; attente_client: boolean; repris: boolean; retour_client?: boolean;
   /** en attente du client : envoi du BAT (date) et relances déjà faites */
   attente_depuis?: string | null; relances?: string[];
+  /** relance décalée (Jordan, 16/12/2026) : pas de relance avant `jusqu` (AAAA-MM-JJ), pour cette raison */
+  report?: { jusqu: string; raison: string; t: string } | null;
   /** en attente de la MAIRIE (le dernier envoi est le BAT mairie, ou choisi à la main) : « nous » / « client » = qui dépose la
    *  demande, « » = pas encore noté ; null/absent = pas en mairie */
-  mairie?: string | null }
+  mairie?: string | null;
+  /** tâches FreshProcess préparées par DossIzy (freshprocess_preparer_tache) et signal « VérifIzy conforme » déjà parti */
+  freshprocess?: FreshProcessDossier | null }
+export interface FreshProcessDossier {
+  preparation_demandee?: string;
+  taches?: Record<string, { resultat: "fait" | "refus" | "incomplet" | "connexion"; detail?: string; t: string }>;
+}
+
+/** Dernière validation de la FAB (FAB, FAB V2, refabrication…) par le graphiste : date, ou "" */
+export function validationFab(r: { session: Session | null }): string {
+  return [...(r.session?.journal ?? [])].reverse().find((j) => j.par === "jordan" && /^(fab|refab)/.test(j.etape ?? "") && /^Valid/.test(j.txt))?.t ?? "";
+}
+/** Tâche « GRAPHISME - Préparation des fichiers » pour la FAB actuelle : résultat de DossIzy (null = pas encore tentée) — un résultat
+ *  antérieur à la dernière validation de la FAB (cycle précédent, refabrication) ne compte pas */
+export function preparationFp(r: (ResumeSession) | undefined): { resultat: string; detail?: string; t: string } | null {
+  if (!r) return null;
+  const v = validationFab(r);
+  const t = Object.entries(r.freshprocess?.taches ?? {}).find(([nom, x]) => /pr[ée]paration des fichiers/i.test(nom) && x.t >= v);
+  return t ? t[1] : null;
+}
+/** Mise en service du déclencheur « VérifIzy conforme → tâche FreshProcess » : les FAB validées avant ne sont jamais rejouées */
+const DEBUT_PREPARATION_FP = "2026-12-16T16:00:00Z";
+/** VérifIzy conforme → DossIzy peut préparer la tâche FreshProcess (Jordan, 16/12/2026) : FAB validée depuis la mise en service, signal
+ *  pas encore parti pour CETTE validation (une refabrication relance le cycle), pas encore de résultat */
+export function attendPreparationFp(r: ResumeSession): boolean {
+  if (r.archive || r.attente_client || !fabFaite(r) || preparationFp(r)) return false;
+  const v = validationFab(r);
+  if (!v || v < DEBUT_PREPARATION_FP) return false;
+  return !(r.freshprocess?.preparation_demandee && r.freshprocess.preparation_demandee >= v);
+}
+/** Signal parti pour la FAB actuelle, sans résultat : depuis combien de minutes (null = pas de signal en cours) */
+export function preparationEnCoursFp(r: ResumeSession | undefined): number | null {
+  if (!r || preparationFp(r)) return null;
+  const d = r.freshprocess?.preparation_demandee, v = validationFab(r);
+  if (!d || !v || d < v) return null;
+  return (Date.now() - Date.parse(d)) / 60_000;
+}
+/** Signal « VérifIzy conforme » : un message réveille DossIzy, une fois par validation de la FAB ; false s'il était déjà parti */
+export const demanderPreparationFp = (id: string, texte: string, depuis: string) => invoke<boolean>("atelier_preparation_fp", { id, texte, depuis });
 
 /** Jours ouvrés (lundi-vendredi) écoulés depuis une date (jours fériés non comptés à part) */
 export function joursOuvres(depuis: string, maintenant = new Date()): number {
@@ -89,15 +133,28 @@ export const PALIER_RELANCE = 5;
 export const enMairie = (r: ResumeSession) => r.mairie !== undefined && r.mairie !== null;
 /** Jours ouvrés après l'envoi à partir desquels la relance n° `numero` est à faire */
 export const seuilRelance = (r: ResumeSession, numero: number) => (enMairie(r) ? 21 + 15 * (numero - 1) : PALIER_RELANCE * numero);
+/** Report en cours (date pas encore atteinte) */
+export function reportEnCours(r: ResumeSession, maintenant = new Date()): { jusqu: string; raison: string; date: string } | null {
+  const rp = r.report;
+  if (!rp?.jusqu) return null;
+  const [a, m, j] = rp.jusqu.split("-").map(Number);
+  const fin = new Date(a, m - 1, j);
+  if (maintenant >= fin) return null;
+  return { jusqu: rp.jusqu, raison: rp.raison, date: fin.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) };
+}
 export function etatRelance(r: ResumeSession): { due: boolean; jours: number; numero: number; appel: boolean; depuis: string; mairie: boolean } | null {
   if (!r.attente_client || r.archive || !r.attente_depuis) return null;
   const relances = r.relances ?? [];
   const jours = joursOuvres(r.attente_depuis), numero = relances.length + 1;
   const derniere = relances[relances.length - 1];
-  // jamais deux relances coup sur coup : au moins 2 jours ouvrés après la précédente
-  const due = jours >= seuilRelance(r, numero) && (!derniere || joursOuvres(derniere) >= 2);
+  // jamais deux relances coup sur coup : au moins 2 jours ouvrés après la précédente ; rien pendant un report (Jordan, 16/12/2026)
+  const due = !reportEnCours(r) && jours >= seuilRelance(r, numero) && (!derniere || joursOuvres(derniere) >= 2);
   return { due, jours, numero, appel: !enMairie(r) && numero >= 3, depuis: r.attente_depuis, mairie: enMairie(r) };
 }
+/** Décale la prochaine relance jusqu'au `jusqu` (AAAA-MM-JJ), avec la raison (notée au journal du dossier) */
+export const decalerRelance = (id: string, jusqu: string, raison: string) => invoke<void>("atelier_relance_decaler", { id, jusqu, raison });
+/** Annule la dernière relance notée (clic par erreur) ; renvoie le nombre de relances restantes */
+export const annulerRelance = (id: string) => invoke<number>("atelier_relance_annuler", { id });
 /** « Mairie · dépôt par le client » : badge d'un dossier qui attend la mairie */
 export const libelleMairie = (r: ResumeSession) => (r.mairie === "client" ? "Mairie · dépôt par le client" : r.mairie === "nous" ? "Mairie · dépôt par nous" : "Mairie");
 /** « En mairie » / « Pas en mairie », choisi à la main (corrige la détection automatique) */
@@ -252,7 +309,7 @@ export function batParti(s: Session | null): boolean {
   // ni le BAT définitif ou le BAT mairie PAS ENCORE COMMENCÉS : ils attendent un retour (Jordan, 02/12/2026 : AKENA Seclin, Coutances)
   return actives.some((e) => e.id === "mails" && e.statut === "valide")
     // FAB : seulement tant qu'elle n'est pas commencée (Jordan, 07/12/2026 : une FAB V2 de refabrication en cours retient le dossier)
-    && actives.every((e) => e.id === "analyse" || ((e.id === "fab" || e.base === "fab") && e.statut === "a_faire") || (APRES_RETOUR.includes(e.id) && e.statut === "a_faire") || e.statut === "valide");
+    && actives.every((e) => e.id === "analyse" || ((e.id === "fab" || e.base === "fab" || e.id === "sous_traitance") && e.statut === "a_faire") || (APRES_RETOUR.includes(e.id) && e.statut === "a_faire") || e.statut === "valide");
 }
 /** Le BAT définitif est prévu mais pas commencé : le dossier attend aussi la visite technique */
 export const attendVisite = (s: Session | null): boolean => !!s?.etapes.some((e) => e.id === "bat_definitif" && e.active && e.statut === "a_faire");
@@ -416,6 +473,8 @@ async function piecesPourIa(fichiers: File[], avecPdf: boolean) {
     // mail : le texte est au début, les pièces jointes après (300 Ko suffisent)
     if (/\.eml$/i.test(f.name)) return { nom: f.name, contenuBase64: await enBase64(new File([f.slice(0, 300_000)], f.name)) };
     if (avecPdf && /\.pdf$/i.test(f.name)) return { nom: f.name, contenuBase64: null, texte: await textePdf(f) };
+    // fiche d'un projet lue dans FreshProcess (« Choisir depuis FreshProcess ») ou autre texte
+    if (/\.txt$/i.test(f.name)) return { nom: f.name, contenuBase64: null, texte: (await f.text()).slice(0, 20000) };
     return { nom: f.name, contenuBase64: null };
   }));
 }
@@ -538,4 +597,13 @@ export function livrablesCites(texte: string): IdEtape[] {
     if (t.includes(m)) { ids.push(d.id); t = t.split(m).join(" "); }
   }
   return ETAPES_ATELIER.map((d) => d.id).filter((id) => ids.includes(id));
+}
+
+/** Note Dolibarr (HTML : <br />, &eacute;, <strong>…) → texte lisible (Jordan, 16/12/2026 : « le formatage est dégueulasse ») */
+export function texteDepuisHtml(html: string | null | undefined): string {
+  const brut = String(html ?? "");
+  if (!/[<&]/.test(brut)) return brut.trim();
+  const avecLignes = brut.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr|h\d)>/gi, "\n").replace(/<li[^>]*>/gi, "• ");
+  const texte = new DOMParser().parseFromString(avecLignes, "text/html").body.textContent ?? "";
+  return texte.replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }

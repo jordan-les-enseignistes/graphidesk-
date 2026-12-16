@@ -163,3 +163,12 @@ Décision Jordan (11/12) : récupéré dans Réglages ; s'il manque ou n'est pas
   GraphiDesk est fermé (tests). Connexions de la vue intégrée séparées de celles de Chrome (se reconnecter une fois).
   Aussi : bandeau « Fenêtre de DossIzy », clic robuste (élément qui recouvre), consigne « relevé des anciennes commandes
   avant tout panier ». Tests connecteur 21/21, aperçu des 3 dispositions vérifié. Pas publié.
+
+## 16/12/2026 — relances, sous-traitance, FreshProcess (v1.18.11)
+- [x] Relance « Décaler » avec raison et date (bandeau, dossier, tableau) + « Annuler (notée par erreur) » ; commentaire Mes Dossiers.
+- [x] Livrable « Sous-traitance » (après la FAB) : panier préparé par DossIzy, bouton « Commande passée » ; « À archiver » seulement après.
+- [x] FreshProcess dans le navigateur : notes sur une tâche, fichiers (Éléments), préparation de l'envoi d'un BAT (enveloppe de
+      « GRAPHISME - BAT Client ») ; garde-fou codé : jamais Envoyer/Renvoyer, notifier, supprimer, modifier, cocher, interrupteur,
+      statut, date, ressource (« Alerter le client une fois terminée » existe sur les tâches). Parcours relevé sur Akena et O My Sushi.
+- [ ] Étape 2 : note FreshProcess AUTOMATIQUE à chaque relance / décalage / commande passée (aujourd'hui : sur demande à DossIzy).
+- [ ] Étape 3 (Jordan) : début de dossier sans captures FreshProcess — DossIzy lit lui-même le projet et ses tâches.
