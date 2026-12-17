@@ -256,10 +256,10 @@ test("parcours complet sur un faux site", { timeout: 120000 }, async () => {
   assert.match(json(await appel("freshprocess_preparer_tache", { compte: F.id, ref: "CO2612-6083", tache: "Validation BAT", chemin: "Z:\\M\\X" })).refuse || "", /tâche interne/);
   assert.doesNotMatch(instant(await appel("navigateur_lire", { compte: F.id })), /AJOUTER|Alerter le client/, "panneau refermé");
   // FreshProcess : PRÉPARER l'envoi du BAT (enveloppe) — texte remplacé, PDF joint, jamais ENVOYER ni l'envoi automatique
-  const texteBat = "Bonjour,\nVeuillez trouver ci-joint le BAT de vos étiquettes.\n1. Merci de nous confirmer la quantité.";
+  const texteBat = "Bonjour,\n\nVeuillez trouver ci-joint le BAT de vos étiquettes.\n\n\n1. Merci de nous confirmer la quantité.\n";
   const rBat = await appel("freshprocess_preparer_envoi_bat", { compte: F.id, ref: "CO2612-6083", texte: texteBat, fichier: pdf });
   const envoiBat = json(rBat);
-  assert.equal(envoiBat.pret, true, JSON.stringify(envoiBat)); assert.equal(envoiBat.texte_remplace, true); assert.equal(envoiBat.piece_jointe, "joint");
+  assert.equal(envoiBat.pret, true, JSON.stringify(envoiBat)); assert.equal(envoiBat.texte_remplace, true); assert.equal(envoiBat.paragraphes_vides, 0, "pas de paragraphe vide entre les lignes"); assert.equal(envoiBat.piece_jointe, "joint");
   assert.equal(envoiBat.envoi_automatique, true); assert.equal(envoiBat.envoi_automatique_inchange, true); assert.equal(envoiBat.fenetre, "ouverte");
   const vueBat = await appel("navigateur_lire", { compte: F.id });
   assert.notEqual(json(vueBat).titre, "ENVOYÉ", "jamais envoyé"); assert.match(instant(vueBat), /Veuillez trouver ci-joint le BAT de vos étiquettes/); assert.match(instant(vueBat), /\[BAT\]/);

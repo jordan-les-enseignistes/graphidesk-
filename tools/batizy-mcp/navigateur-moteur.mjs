@@ -875,7 +875,8 @@ async function preparerEnvoiBat(page, origine, { ref, texte, fichier, tache = "G
   });
   if (!marque.ok) { return { refuse: "gabarit du message inattendu (pas de « Veuillez trouver ci-joint » ou de [BAT]) : rien n'a été modifié, le graphiste colle le texte lui-même", debut: marque.debut }; }
   await page.waitForTimeout(200);
-  const lignes = texte.split("\n");
+  // une ligne vide = un paragraphe vide en plus dans FreshProcess (les paragraphes y sont déjà espacés) : on les retire
+  const lignes = texte.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
   for (let k = 0; k < lignes.length; k++) {
     if (lignes[k]) await page.keyboard.insertText(lignes[k]);
     if (k < lignes.length - 1) await page.keyboard.press("Enter");
@@ -884,6 +885,12 @@ async function preparerEnvoiBat(page, origine, { ref, texte, fichier, tache = "G
   const apres = (await editeur.innerText()).replace(/​/g, "");
   const norm = (x) => x.replace(/\s+/g, " ").trim();
   const texteOk = norm(apres).startsWith(norm(texte)) && /\[BAT\]/.test(apres) && !/veuillez trouver ci-joint, votre bat/i.test(apres);
+  // paragraphes vides dans la partie remplacée (avant [BAT]) : ils font de grands trous dans le mail
+  const vides = await editeur.evaluate((ed) => {
+    const blocs = [...ed.querySelectorAll("[data-block=true], [data-contents=true] > div, :scope > div")].filter((b) => !b.querySelector("[data-block=true]"));
+    const i = blocs.findIndex((b) => /\[BAT\]/.test(b.innerText || ""));
+    return (i < 0 ? [] : blocs.slice(0, i)).filter((b) => !(b.innerText || "").replace(/[\s\u200b]/g, "")).length;
+  }).catch(() => null);
   // le PDF du BAT monté
   let joint = fichier ? "" : "aucun";
   if (fichier) {
@@ -895,7 +902,7 @@ async function preparerEnvoiBat(page, origine, { ref, texte, fichier, tache = "G
     } else joint = "pas_de_champ";
   }
   const autoApres = await dlg.locator("input[type=checkbox]").first().isChecked().catch(() => null);
-  return { tache: trouve.nom, pret: texteOk && (joint === "joint" || joint === "aucun"), texte_remplace: texteOk, piece_jointe: joint,
+  return { tache: trouve.nom, pret: texteOk && (joint === "joint" || joint === "aucun"), texte_remplace: texteOk, piece_jointe: joint, paragraphes_vides: vides,
     envoi_automatique: auto, envoi_automatique_inchange: auto === autoApres, fenetre: "ouverte",
     rappel: "rien n'est envoyé : le graphiste complète le(s) destinataire(s), relit, ajuste et clique lui-même sur ENVOYER" };
 }
