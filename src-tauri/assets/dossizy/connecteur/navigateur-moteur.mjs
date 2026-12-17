@@ -500,6 +500,7 @@ async function lireTachesFp(c, page) {
     return !/chargement/i.test(entete) && /\S/.test(entete) && document.querySelectorAll(".contact-tasks-section .MuiGrid-container").length > 0;
   }, null, { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(1000);
+  await deplierNonDatees(page);
   const r = await page.evaluate((statuts) => {
     // nom du compte connecté : en haut à droite (« Graph - Jordan ») ou dans le menu latéral ; reconnu parmi les blocs de la page
     const entete = [document.querySelector("p.user")?.innerText, document.querySelector("header")?.innerText].filter(Boolean).join("\n");
@@ -517,6 +518,29 @@ async function lireTachesFp(c, page) {
   const vus = new Set();
   const taches = (mien?.lignes || []).filter((l) => !vus.has(l.titre) && vus.add(l.titre)).map((l) => ({ ...lireTitreTacheFp(l.titre), titre: l.titre, statut: l.statut, dates: l.dates }));
   return { compte: c.id, moi: r.moi, trouve: !!mien, groupes: r.groupes.map((g) => g.nom), taches };
+}
+/** Sections « Non datées (n) » de la page Tâches : repliées par défaut, leurs tâches ne sont pas dans la page tant qu'on ne les
+ *  ouvre pas (Jordan, 17/12/2026 : Temporis 735c8105, tâche sans date, invisible). Chacune est ouverte ; si le clic l'a refermée
+ *  (elle était déjà ouverte : moins de lignes après), on la rouvre. Lecture seule : déplier ne change rien dans FreshProcess. */
+async function deplierNonDatees(page) {
+  const n = await page.evaluate(() => {
+    let i = 0;
+    for (const e of document.querySelectorAll(".contact-tasks-section span, .contact-tasks-section p")) {
+      if (e.children.length === 0 && /^\s*Non dat[ée]es\s*\((\d+)\)/i.test(e.textContent || "") && !/\(0\)/.test(e.textContent)) e.setAttribute("data-dossizy-nd", String(i++));
+    }
+    return i;
+  });
+  const lignes = () => page.evaluate(() => document.querySelectorAll(".contact-tasks-section .MuiGrid-container").length);
+  for (let i = 0; i < n; i++) {
+    const loc = page.locator(`[data-dossizy-nd="${i}"]`);
+    const avant = await lignes();
+    await clicDirect(loc, 5000).catch(() => {});
+    await page.waitForFunction((a) => document.querySelectorAll(".contact-tasks-section .MuiGrid-container").length !== a, avant, { timeout: 4000 }).catch(() => {});
+    if ((await lignes()) < avant) {   // elle était ouverte : on vient de la fermer
+      await clicDirect(loc, 5000).catch(() => {});
+      await page.waitForFunction((a) => document.querySelectorAll(".contact-tasks-section .MuiGrid-container").length >= a, avant, { timeout: 4000 }).catch(() => {});
+    }
+  }
 }
 export async function fpProjet(ref) {
   if (!/^[\w-]{4,30}$/.test(String(ref || ""))) throw new Error("référence de projet invalide");
