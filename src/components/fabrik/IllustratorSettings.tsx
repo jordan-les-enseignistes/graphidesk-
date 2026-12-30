@@ -64,7 +64,7 @@ export function IllustratorSettings({
             {isValid ? (
               <>
                 <CheckCircle2 className="h-4 w-4" />
-                Illustrator trouvé à cet emplacement
+                Illustrator trouvé
               </>
             ) : (
               <>
@@ -95,8 +95,8 @@ export function IllustratorSettings({
             </li>
           </ol>
           <p className="mt-2 text-amber-600">
-            <strong>Note :</strong> Le numéro d'année (2026, 2027, etc.) change à chaque mise à jour d'Adobe.
-            Mettez à jour ce chemin après chaque mise à jour majeure.
+            <strong>Note :</strong> si cette version n'est plus installée après une mise à jour d'Adobe,
+            GraphiDesk utilise la plus récente : le chemin n'est à changer que pour en choisir une autre.
           </p>
         </div>
       </div>

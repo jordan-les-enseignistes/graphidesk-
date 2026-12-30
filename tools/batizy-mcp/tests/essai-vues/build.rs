@@ -1,0 +1,1 @@
+fn main() { tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(tauri_build::WindowsAttributes::new().window_icon_path("../../../../src-tauri/icons/icon.ico"))).unwrap() }

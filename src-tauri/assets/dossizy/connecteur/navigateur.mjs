@@ -25,6 +25,7 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
   const apres = async (s, page) => {
     await page.waitForLoadState("domcontentloaded", { timeout: 15000 }).catch(() => {});
     await new Promise((r) => setTimeout(r, 700));
+    if (s.cible) return page;   // vue du dossier : un nouvel onglet s'y ouvre déjà ; les autres pages sont celles d'autres dossiers
     // un clic qui ouvre un nouvel onglet : on le suit
     const pages = s.context.pages().filter((p) => !p.isClosed());
     const derniere = pages[pages.length - 1];
@@ -103,6 +104,8 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
     description: "Ouvre le navigateur du compte (fenêtre visible chez le graphiste, avec SES connexions) et va à une adresse (par défaut la page " +
       "de départ du compte). Seuls les sites du compte sont permis. Renvoie l'état de la page (connexion demandée, captcha, page de paiement) " +
       "et un instantané des éléments repérés [ref=eN] à utiliser avec navigateur_cliquer / navigateur_saisir. " +
+      "Chaque dossier a SA fenêtre, mais les connexions du compte sont communes : chez un fournisseur, le PANIER aussi. S'il contient déjà des " +
+      "articles qui ne sont pas de ce dossier, n'y touche pas et préviens le graphiste (batizy_message). " +
       "Si la réponse contient ARRET, obéis-lui (le graphiste prend la main).",
     inputSchema: { ...base, adresse: z.string().optional().describe("adresse complète https://… (sur un site du compte)") },
   }, (a) => proteger(async () => {
@@ -210,8 +213,7 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
     const dest = path.join(S.dossierSession(a.id), "telechargements"); fs.mkdirSync(dest, { recursive: true });
     let url = a.adresse || "";
     if (a.ref) { const g = await controler(a, s, page, N.element(page, a.ref)); if (g.refus) return g.refus; url = g.info.href || url; if (!url) {
-      const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), N.element(page, a.ref).click()]);
-      const f = path.join(dest, dl.suggestedFilename().replace(/[<>:"/\\|?*]+/g, "_")); await dl.saveAs(f);
+      const f = await N.telecharger(s, page, () => N.element(page, a.ref).click(), dest);
       journal(a.id, { action: "telechargement", compte: s.compte.id, fichier: f });
       return repondre(texte({ fichier: f, octets: fs.statSync(f).size }));
     } }
@@ -318,9 +320,9 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
   }));
 
   serveur.registerTool("navigateur_fermer", {
-    title: "Navigateur : fermer la fenêtre du compte",
-    description: "Ferme la fenêtre du navigateur d'un compte (les connexions restent enregistrées). NE PAS fermer quand un panier attend la " +
+    title: "Navigateur : fermer la fenêtre du dossier",
+    description: "Ferme la fenêtre de CE dossier sur un compte (celles des autres dossiers restent ouvertes, les connexions restent enregistrées). NE PAS fermer quand un panier attend la " +
       "validation du graphiste : il valide dans cette fenêtre.",
-    inputSchema: { compte: z.string() },
-  }, (a) => proteger(async () => repondre(texte(await N.fermerNavigateur(a.compte)))));
+    inputSchema: base,
+  }, (a) => proteger(async () => repondre(texte(await N.fermerNavigateur(a.compte, { dossier: a.id })))));
 }

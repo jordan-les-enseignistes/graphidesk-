@@ -7,6 +7,8 @@
 // - Chaque compte ouvert = UN Chrome (ou Edge) lancé à part, fenêtre visible, sur lequel DossIzy se branche (CDP, 127.0.0.1) :
 //   la fenêtre survit à la fin du tour de l'IA (le graphiste y valide son panier), et le bouton « Se connecter » de GraphiDesk
 //   ouvre le MÊME navigateur (un profil ne peut être ouvert que par un seul Chrome).
+// - Dans GraphiDesk (cas normal), chaque DOSSIER a SA vue sur le compte (Jordan, 30/12/2026) : mêmes connexions, page à lui.
+//   GraphiDesk donne l'identifiant de la page (`cible`) ; l'IA d'un dossier ne lit et ne pilote jamais la page d'un autre.
 // - Garde-fous dans le CODE (pas seulement dans les consignes) : sites du compte uniquement, jamais de saisie dans un champ mot de
 //   passe / carte, jamais de clic « Commander / Payer », arrêt sur captcha. Chaque action est notée dans le journal du dossier.
 //
@@ -246,12 +248,12 @@ export async function demarrerNavigateur(id, adresse, dossierSession, { discret 
   const c = compte(id);
   if (integreDisponible()) {
     // `discret` : lecture faite par GraphiDesk (liste des tâches FreshProcess…) : la vue reste réduite, elle ne s'ouvre pas à côté
-    const { port } = await demandeGraphidesk("ouvrir", { compte: id, adresse: adresse || null, dossier: dossierSession || null, discret });
+    const { port, cible } = await demandeGraphidesk("ouvrir", { compte: id, adresse: adresse || null, dossier: dossierSession || null, discret, par_dossier: true });
     for (let i = 0; i < 80 && !(await repond(port)); i++) await attendre(250);
     if (!(await repond(port))) throw new Error("la vue intégrée du navigateur ne répond pas");
     etatIntegre.set(id, port);
     const comptes = lireComptes(); const cc = comptes.find((x) => x.id === id); if (cc) { cc.ouvert = new Date().toISOString(); ecrireComptes(comptes); }
-    return { ouvert: true, port, integre: true, lance: true };
+    return { ouvert: true, port, cible, integre: true, lance: true };
   }
   const deja = await etatNavigateur(id);
   if (deja.ouvert) return { ...deja, lance: false };
@@ -286,9 +288,10 @@ export async function demarrerNavigateur(id, adresse, dossierSession, { discret 
   }
   throw new Error("le navigateur du compte ne répond pas. Si une fenêtre de ce compte est déjà ouverte, ferme-la puis réessaie.");
 }
-export async function fermerNavigateur(id, { tout = false } = {}) {
+/** `dossier` : seulement la vue de ce dossier (navigateur intégré) ; sans : toutes les vues du compte */
+export async function fermerNavigateur(id, { tout = false, dossier = null } = {}) {
   if (integreDisponible()) {
-    try { await demandeGraphidesk("fermer", { compte: id }, 15000); } catch { /* pas de vue intégrée */ }
+    try { await demandeGraphidesk("fermer", { compte: id, dossier }, 15000); } catch { /* pas de vue intégrée */ }
     etatIntegre.delete(id);
     if (!tout) return { ferme: true, integre: true };
   }
@@ -308,18 +311,59 @@ export async function fermerNavigateur(id, { tout = false } = {}) {
 }
 
 // ------------------------------------------------------------------ pilotage (utilisé par les outils de l'IA)
-const sessions = new Map(); // id du compte -> { browser, context, page, bloques: [] }
+const sessions = new Map(); // « compte|dossier » -> { browser, context, page, cible, bloques: [] }
+// Téléchargements : le réglage est commun à toutes les vues d'un compte (le dernier connecteur branché l'emporte). Tous posent donc
+// le MÊME dossier provisoire, où chaque fichier porte un numéro unique : chacun y reprend le sien.
+const dossierTelechargements = (id) => path.join(DOSSIER, "telechargements", id);
+async function poserTelechargements(s) {
+  fs.mkdirSync(dossierTelechargements(s.compte.id), { recursive: true });
+  // session gardée ouverte : la refermer remettrait le réglage d'origine (dossier Téléchargements du graphiste)
+  s.reglage ??= await s.browser.newBrowserCDPSession();
+  await s.reglage.send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: dossierTelechargements(s.compte.id), eventsEnabled: true });
+}
+/** Lance un téléchargement (`declencher` : le clic) et l'enregistre dans `dossier`. Renvoie le chemin du fichier. */
+export async function telecharger(s, page, declencher, dossier) {
+  if (s.cible) await poserTelechargements(s);
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), declencher()]);
+  const f = path.join(dossier, dl.suggestedFilename().replace(/[<>:"/\\|?*]+/g, "_"));
+  if (!s.cible) { await dl.saveAs(f); return f; }
+  const prevu = await dl.path();   // attend la fin ; son nom est le numéro du téléchargement
+  const commun = path.join(dossierTelechargements(s.compte.id), path.basename(prevu));
+  const source = [commun, prevu].find((x) => fs.existsSync(x));
+  if (!source) throw new Error("fichier téléchargé introuvable : réessaie");
+  fs.copyFileSync(source, f); fs.rmSync(source, { force: true });
+  return f;
+}
+/** la page de NOTRE vue parmi celles du compte (les autres sont celles des autres dossiers) */
+async function pageDeLaVue(context, cible) {
+  for (let i = 0; i < 40; i++) {
+    for (const p of context.pages()) {
+      try {
+        const cdp = await context.newCDPSession(p);
+        const { targetInfo } = await cdp.send("Target.getTargetInfo");
+        await cdp.detach().catch(() => {});
+        if (targetInfo.targetId === cible) return p;
+      } catch { /* page en cours de fermeture */ }
+    }
+    await attendre(250);
+  }
+  throw new Error("la vue du navigateur de ce dossier est introuvable : réessaie");
+}
 export async function brancher(id, adresse, dossierSession, options = {}) {
   const c = compte(id);
-  let s = sessions.get(id);
-  if (s && s.browser.isConnected()) return s;
-  const { port, integre } = await demarrerNavigateur(id, adresse, dossierSession, options);
+  const cle = id + "|" + (dossierSession || "");
+  let s = sessions.get(cle);
+  // vue fermée par le graphiste : le navigateur du compte peut rester ouvert pour un autre dossier → on rouvre la nôtre
+  if (s && s.browser.isConnected() && !(s.cible && s.page.isClosed())) return s;
+  if (s) { sessions.delete(cle); await s.browser.close().catch(() => {}); }
+  const { port, integre, cible } = await demarrerNavigateur(id, adresse, dossierSession, options);
   const { chromium } = await import("playwright-core");
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15000 });
   const context = browser.contexts()[0] || await browser.newContext();
-  s = { browser, context, page: null, bloques: [], compte: c };
+  s = { browser, context, page: cible ? await pageDeLaVue(context, cible) : null, cible: cible || null, bloques: [], compte: c };
   // garde-fou « sites du compte » : toute navigation de la page principale hors des sites autorisés est refusée
-  await context.route("**/*", (route) => {
+  // (vue intégrée : sur NOTRE page seulement, les pages des autres dossiers ont leur propre connecteur)
+  await (cible ? s.page : context).route("**/*", (route) => {
     const r = route.request();
     let principale = false;
     try { principale = r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame(); } catch { /* cadre détaché */ }
@@ -334,8 +378,8 @@ export async function brancher(id, adresse, dossierSession, options = {}) {
     await context.addInitScript(bandeau).catch(() => {});
     for (const p of context.pages()) await p.evaluate(bandeau).catch(() => {});
   }
-  browser.on("disconnected", () => sessions.delete(id));
-  sessions.set(id, s);
+  browser.on("disconnected", () => { if (sessions.get(cle) === s) sessions.delete(cle); });
+  sessions.set(cle, s);
   return s;
 }
 export function bandeauScript(nomCompte) {
@@ -357,6 +401,11 @@ export function bandeauScript(nomCompte) {
   })();`;
 }
 export async function pageActive(s) {
+  if (s.cible) {   // vue du dossier : toujours celle-là, jamais « la dernière page » (ce serait celle d'un autre dossier)
+    if (s.page.isClosed()) throw new Error("la vue du navigateur de ce dossier a été fermée : rouvre-la avec navigateur_ouvrir");
+    for (let i = 0; i < 40 && /^about:blank/.test(s.page.url()); i++) await attendre(250);
+    return s.page;
+  }
   const pages = s.context.pages().filter((p) => !p.isClosed());
   if (s.page && !s.page.isClosed() && pages.includes(s.page)) return s.page;
   s.page = pages.filter((p) => !/^(about:blank|chrome:\/\/newtab)/.test(p.url())).pop() || pages.pop() || await s.context.newPage().catch(() => null);

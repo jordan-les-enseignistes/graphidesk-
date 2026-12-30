@@ -48,14 +48,12 @@ import { buildPremaquetteSvg, downloadSvg, gdZoneName, gdProjetKey } from "@/mea
 import { ECHELLE_PAR_DEFAUT } from "@/measure/state/types";
 import { roundTo5Mm } from "@/measure/engine/zones";
 import { buildPhotomontagePsd, toBase64, refletVitrineActif } from "@/measure/engine/psdExport";
+import { CheminPhotoshop, cheminPhotoshop } from "@/measure/components/CheminPhotoshop";
 import { DEFAULT_ILLUSTRATOR_PATH } from "@/components/fabrik/types";
 import type { Zone } from "@/measure/state/types";
 import { formatDate } from "@/lib/utils";
 
 const ILLUSTRATOR_PATH_KEY = "fabrik_illustrator_path";
-const PHOTOSHOP_PATH_KEY = "measure_photoshop_path";
-const DEFAULT_PHOTOSHOP_PATH =
-  "C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\Photoshop.exe";
 
 const STATUT_BADGE: Record<ProjectStatut, { label: string; cls: string }> = {
   attente_vt: {
@@ -700,8 +698,7 @@ function ProjectDetail({
     setBusy(true);
     try {
       // un PSD PAR PHOTO, avec les zones de toutes ses faces (règle Jordan)
-      const photoshopPath =
-        localStorage.getItem(PHOTOSHOP_PATH_KEY) ?? DEFAULT_PHOTOSHOP_PATH;
+      const photoshopPath = cheminPhotoshop();
       let faits = 0;
       for (let i = 0; i < vues.length; i++) {
         const vue = vues[i];
@@ -722,7 +719,7 @@ function ProjectDetail({
           await invoke("open_file_with", { appPath: photoshopPath, filePath: psdPath });
           faits++;
         } catch {
-          toast.info(`PSD généré : ${psdPath}`);
+          toast.info(`PSD généré : ${psdPath} — ouvre-le depuis Photoshop (GraphiDesk ne l'a pas trouvé : indique son chemin dans la fenêtre « Générer le PSD »)`);
         }
       }
       if (faits > 0) toast.success(`${faits} PSD ouvert(s) dans Photoshop`);
@@ -997,6 +994,7 @@ function ProjectDetail({
           <p className="text-xs text-gray-400 dark:text-slate-500">
             Décoche par exemple le fond de devanture si tu ne veux que les vitrines.
           </p>
+          <CheminPhotoshop />
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowPsdDialog(false)}>
               Annuler

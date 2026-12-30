@@ -3,8 +3,10 @@
  * DANS GraphiDesk, avec trois dispositions : réduit (pastille, DossIzy continue en arrière-plan), écran scindé, plein écran.
  * La page web elle-même est une vue native placée par GraphiDesk (src-tauri/src/atelier_navigateur_vue.rs) sur la zone
  * réservée ici ; elle passe hors de l'écran (sans s'arrêter) quand une fenêtre de l'interface doit passer par-dessus.
+ * Chaque dossier a ses propres vues (Jordan, 30/12/2026) : on ne voit que celles du dossier affiché, celles des autres continuent
+ * hors de l'écran. Hors d'un dossier (accueil, réglages, nouveau dossier) : les vues sans dossier (« Se connecter »).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowLeft, ArrowRight, Columns2, Globe, KeyRound, Maximize2, Minimize2, RotateCw, X } from "lucide-react";
@@ -13,7 +15,7 @@ import { supabase } from "@/lib/supabase";
 import { listerMesIdentifiants, lireMonMotDePasse, lireMotDePasse } from "@/lib/sitesInternet";
 import { APPUI, BOUTON_SECONDAIRE } from "@/components/batizy/theme";
 
-export interface VueNavigateur { compte: string; nom: string; dossier: string | null; adresse: string }
+export interface VueNavigateur { vue: string; compte: string; nom: string; dossier: string | null; adresse: string }
 export type Disposition = "reduit" | "scinde" | "plein";
 const CLE_LARGEUR = "dossizy_navigateur_largeur";
 
@@ -22,35 +24,46 @@ const lireDisposition = (): Disposition => {
   try { const d = localStorage.getItem(CLE); return d === "reduit" || d === "plein" ? d : "scinde"; } catch { return "scinde"; }
 };
 
-/** Vues ouvertes + disposition (partagées par la page DossIzy) */
-export function useNavigateurIntegre() {
-  const [vues, setVues] = useState<VueNavigateur[]>([]);
-  const [actif, setActif] = useState<string | null>(null);
-  const [disposition, setDispositionBrute] = useState<Disposition>(lireDisposition);
-  const setDisposition = useCallback((d: Disposition) => { setDispositionBrute(d); try { localStorage.setItem(CLE, d); } catch { /* sans stockage */ } }, []);
-  const nbVues = useRef(0);
+/** Vues du dossier affiché (`dossier` : id de la session, null hors d'un dossier), avec SA disposition et SON site affiché */
+export function useNavigateurIntegre(dossier: string | null) {
+  const cle = dossier ?? "";
+  const [toutes, setToutes] = useState<VueNavigateur[]>([]);
+  const vues = useMemo(() => toutes.filter((v) => (v.dossier ?? "") === cle), [toutes, cle]);
+  const [actifs, setActifs] = useState<Record<string, string>>({});
+  const [dispositions, setDispositions] = useState<Record<string, Disposition>>({});
+  const disposition = dispositions[cle] ?? lireDisposition();
+  const actif = actifs[cle] ?? null;
+  const setActif = useCallback((vue: string) => setActifs((a) => ({ ...a, [cle]: vue })), [cle]);
+  // retenue pour ce dossier, et pour les prochains dossiers qui n'ont pas encore la leur
+  const setDisposition = useCallback((d: Disposition) => {
+    setDispositions((x) => ({ ...x, [cle]: d }));
+    try { localStorage.setItem(CLE, d); } catch { /* sans stockage */ }
+  }, [cle]);
+  const nbSansDossier = useRef(0);
   const charger = useCallback(async () => {
     try {
       const v = await invoke<VueNavigateur[]>("atelier_navigateur_vues");
-      nbVues.current = v.length;
-      setVues((avant) => (JSON.stringify(avant) === JSON.stringify(v) ? avant : v));   // même liste : pas de nouveau placement
-      setActif((a) => (a && v.some((x) => x.compte === a) ? a : v[0]?.compte ?? null)); }
+      nbSansDossier.current = v.filter((x) => !x.dossier).length;
+      setToutes((avant) => (JSON.stringify(avant) === JSON.stringify(v) ? avant : v)); }   // même liste : pas de nouveau placement
     catch { /* GraphiDesk sans navigateur intégré */ }
   }, []);
   useEffect(() => {
     void charger();
     const t = window.setInterval(() => void charger(), 2000);
-    const arret = listen<{ compte: string; action: string }>("dossizy-navigateur", (e) => {
+    const arret = listen<{ vue: string; action: string; dossier: string | null }>("dossizy-navigateur", (e) => {
       void charger();
-      // DossIzy (ou « Se connecter ») ouvre un site : on le montre, sans écraser le choix « plein écran » du graphiste
-      if (e.payload.action === "ouvert") { setActif(e.payload.compte); setDispositionBrute((d) => (d === "reduit" ? "scinde" : d)); }
+      const { vue, action } = e.payload, de = e.payload.dossier ?? "";
+      const disposer = (f: (d: Disposition) => Disposition) => setDispositions((x) => ({ ...x, [de]: f(x[de] ?? lireDisposition()) }));
+      // DossIzy (ou « Se connecter ») ouvre un site : on le montre dans SON dossier (rien ne bouge si on est sur un autre), sans
+      // écraser le choix « plein écran » du graphiste
+      if (action === "ouvert") { setActifs((a) => ({ ...a, [de]: vue })); disposer((d) => (d === "reduit" ? "scinde" : d)); }
       // ouverte par une lecture de GraphiDesk (tâches FreshProcess…) : rien ne s'ouvre à côté ; si aucun site n'était affiché,
       // le navigateur reste réduit (pastille en bas, à ouvrir d'un clic) — Jordan, 16/12/2026
-      if (e.payload.action === "ouvert_discret" && nbVues.current === 0) setDispositionBrute("reduit");
+      if (action === "ouvert_discret" && nbSansDossier.current === 0) disposer(() => "reduit");
     });
     return () => { window.clearInterval(t); void arret.then((f) => f()); };
   }, [charger]);
-  return { vues, actif, setActif, disposition, setDisposition, charger };
+  return { cle, vues, toutes, actif, setActif, disposition, setDisposition, charger };
 }
 
 /** Une fenêtre de l'interface (boîte de dialogue, tiroir, visionneuse) recouvre-t-elle l'écran ? La vue native passerait devant. */
@@ -66,9 +79,9 @@ function useRecouvrement() {
   return recouvert;
 }
 
-const placer = (compte: string, x: number, y: number, l: number, h: number) =>
-  invoke("atelier_navigateur_vue_placer", { compte, x: Math.round(x), y: Math.round(y), l: Math.max(0, Math.round(l)), h: Math.max(0, Math.round(h)) }).catch(() => {});
-const agir = (compte: string, action: string, adresse?: string) => invoke("atelier_navigateur_vue_action", { compte, action, adresse: adresse ?? null });
+const placer = (vue: string, x: number, y: number, l: number, h: number) =>
+  invoke("atelier_navigateur_vue_placer", { vue, x: Math.round(x), y: Math.round(y), l: Math.max(0, Math.round(l)), h: Math.max(0, Math.round(h)) }).catch(() => {});
+const agir = (vue: string, action: string, adresse?: string) => invoke("atelier_navigateur_vue_action", { vue, action, adresse: adresse ?? null });
 
 // ------------------------------------------------------------------ identifiants de « Sites internet » (Jordan, 15/12/2026)
 // GraphiDesk PROPOSE les identifiants enregistrés pour le site affiché ; le graphiste clique « Remplir », puis « Se connecter »
@@ -107,7 +120,7 @@ function Identifiants({ vue, fiches }: { vue: VueNavigateur; fiches: FicheSite[]
     setOccupe(true);
     try {
       const motDePasse = !fiche.a_mot_de_passe ? "" : fiche.perso ? await lireMonMotDePasse(fiche.id) : await lireMotDePasse(fiche.id, "Remplissage dans le navigateur de DossIzy");
-      await invoke("atelier_navigateur_vue_remplir", { compte: vue.compte, site: fiche.url ?? "", identifiant: fiche.identifiant ?? "", motDePasse });
+      await invoke("atelier_navigateur_vue_remplir", { vue: vue.vue, site: fiche.url ?? "", identifiant: fiche.identifiant ?? "", motDePasse });
       toast.success("Identifiants remplis : clique sur « Se connecter » dans la page");
       setOuvert(false); setRefuse(site);
     } catch (e) { toast.error(String(e instanceof Error ? e.message : e)); }
@@ -134,14 +147,15 @@ function Identifiants({ vue, fiches }: { vue: VueNavigateur; fiches: FicheSite[]
   );
 }
 
-/** Panneau (écran scindé ou plein écran) ; `visible` = la page DossIzy est à l'écran */
-export function PanneauNavigateur({ vues, actif, setActif, disposition, setDisposition, visible, onFerme }: {
-  vues: VueNavigateur[]; actif: string | null; setActif: (c: string) => void; disposition: Disposition;
+/** Panneau (écran scindé ou plein écran) ; `vues` = celles du dossier affiché, `toutes` = celles de tous les dossiers ;
+ *  `visible` = la page DossIzy est à l'écran */
+export function PanneauNavigateur({ vues, toutes, actif, setActif, disposition, setDisposition, visible, onFerme }: {
+  vues: VueNavigateur[]; toutes: VueNavigateur[]; actif: string | null; setActif: (c: string) => void; disposition: Disposition;
   setDisposition: (d: Disposition) => void; visible: boolean; onFerme: () => void;
 }) {
   const zone = useRef<HTMLDivElement>(null);
   const recouvert = useRecouvrement();
-  const vue = vues.find((v) => v.compte === actif) ?? vues[0];
+  const vue = vues.find((v) => v.vue === actif) ?? vues[0];
   const fiches = useFichesSites(hote(vue?.adresse ?? null));
   // largeur de l'écran scindé réglable en tirant le filet de gauche (Jordan, 16/12/2026 : pas tous les mêmes écrans) ;
   // gardée sur le poste, double-clic = largeur d'origine. Pendant le glissement la page web est masquée (elle capterait la souris).
@@ -169,10 +183,10 @@ export function PanneauNavigateur({ vues, actif, setActif, disposition, setDispo
   useEffect(() => {
     let image = 0;
     const maj = () => {
-      for (const v of vues) {
-        if (v.compte !== vue?.compte || !montrer || !zone.current) { void placer(v.compte, 0, 0, 0, 0); continue; }
+      for (const v of toutes) {
+        if (v.vue !== vue?.vue || !montrer || !zone.current) { void placer(v.vue, 0, 0, 0, 0); continue; }
         const r = zone.current.getBoundingClientRect(), k = window.devicePixelRatio || 1;
-        void placer(v.compte, r.left * k, r.top * k, r.width * k, r.height * k);
+        void placer(v.vue, r.left * k, r.top * k, r.width * k, r.height * k);
       }
     };
     const planifier = () => { cancelAnimationFrame(image); image = requestAnimationFrame(maj); };
@@ -182,10 +196,10 @@ export function PanneauNavigateur({ vues, actif, setActif, disposition, setDispo
     window.addEventListener("resize", planifier);
     const t = window.setInterval(planifier, 1500);   // filet de sécurité (déplacement sans redimensionnement)
     return () => { ro.disconnect(); window.removeEventListener("resize", planifier); window.clearInterval(t); cancelAnimationFrame(image); };
-  }, [vues, vue?.compte, montrer, disposition]);
-  // en quittant la page : toutes les vues hors de l'écran (elles continuent de tourner)
-  const toutes = useRef(vues); toutes.current = vues;
-  useEffect(() => () => { for (const v of toutes.current) void placer(v.compte, 0, 0, 0, 0); }, []);
+  }, [toutes, vue?.vue, montrer, disposition]);
+  // en quittant la page ou le dossier : toutes les vues hors de l'écran (elles continuent de tourner)
+  const aCacher = useRef(toutes); aCacher.current = toutes;
+  useEffect(() => () => { for (const v of aCacher.current) void placer(v.vue, 0, 0, 0, 0); }, []);
 
   if (!vue || disposition === "reduit") return null;
   const B = `${APPUI} ${BOUTON_SECONDAIRE} min-h-[30px] px-2 text-[12.5px]`;
@@ -200,14 +214,14 @@ export function PanneauNavigateur({ vues, actif, setActif, disposition, setDispo
       <header className="flex flex-wrap items-center gap-1.5 border-b border-[var(--vz-border)] px-2.5 py-2">
         <Globe className="w-4 h-4 shrink-0 text-[var(--vz-accent-hi)]" />
         {vues.length > 1 ? (
-          <select value={vue.compte} onChange={(e) => setActif(e.target.value)} aria-label="Compte affiché"
+          <select value={vue.vue} onChange={(e) => setActif(e.target.value)} aria-label="Compte affiché"
             className="rounded-md border border-[var(--vz-border)] bg-[var(--vz-surface2)] px-1.5 py-1 text-[12.5px]">
-            {vues.map((v) => <option key={v.compte} value={v.compte}>{v.nom}</option>)}
+            {vues.map((v) => <option key={v.vue} value={v.vue}>{v.nom}</option>)}
           </select>
         ) : <span className="text-[13px] font-semibold">{vue.nom}</span>}
-        <button type="button" title="Page précédente" onClick={() => void agir(vue.compte, "retour")} className={B}><ArrowLeft className="w-4 h-4" /></button>
-        <button type="button" title="Page suivante" onClick={() => void agir(vue.compte, "suivant")} className={B}><ArrowRight className="w-4 h-4" /></button>
-        <button type="button" title="Recharger" onClick={() => void agir(vue.compte, "recharger")} className={B}><RotateCw className="w-4 h-4" /></button>
+        <button type="button" title="Page précédente" onClick={() => void agir(vue.vue, "retour")} className={B}><ArrowLeft className="w-4 h-4" /></button>
+        <button type="button" title="Page suivante" onClick={() => void agir(vue.vue, "suivant")} className={B}><ArrowRight className="w-4 h-4" /></button>
+        <button type="button" title="Recharger" onClick={() => void agir(vue.vue, "recharger")} className={B}><RotateCw className="w-4 h-4" /></button>
         <span title={vue.adresse} className="min-w-0 flex-1 truncate rounded-md bg-[var(--vz-surface2)] px-2 py-1 text-[12px] text-[var(--vz-muted)]">{vue.adresse}</span>
         <Identifiants vue={vue} fiches={fiches} />
         <button type="button" title="Réduire (DossIzy continue)" onClick={() => setDisposition("reduit")} className={B}><Minimize2 className="w-4 h-4" /></button>
@@ -215,7 +229,7 @@ export function PanneauNavigateur({ vues, actif, setActif, disposition, setDispo
           className={`${B} ${disposition === "scinde" ? "text-[var(--vz-accent-hi)]" : ""}`}><Columns2 className="w-4 h-4" /></button>
         <button type="button" title="Plein écran" aria-pressed={disposition === "plein"} onClick={() => setDisposition("plein")}
           className={`${B} ${disposition === "plein" ? "text-[var(--vz-accent-hi)]" : ""}`}><Maximize2 className="w-4 h-4" /></button>
-        <button type="button" title="Fermer ce site (les connexions restent enregistrées)" onClick={() => { void agir(vue.compte, "fermer").then(onFerme); }} className={B}><X className="w-4 h-4" /></button>
+        <button type="button" title="Fermer ce site (les connexions restent enregistrées)" onClick={() => { void agir(vue.vue, "fermer").then(onFerme); }} className={B}><X className="w-4 h-4" /></button>
       </header>
       <div ref={zone} className="relative flex-1 min-h-0 bg-white">
         {!montrer && visible && (

@@ -55,10 +55,46 @@ fn get_illustrator_path() -> String {
     default_path.to_string()
 }
 
-// Vérifier si Illustrator existe au chemin spécifié
+/// Logiciel Adobe à lancer. Le chemin demandé s'il existe ; sinon la même application dans sa version la plus récente
+/// (« Adobe Photoshop 2026 » désinstallé → « Adobe Photoshop 2027 ») : la montée d'année ne casse plus rien.
+fn adobe_installe(demande: &str) -> std::path::PathBuf {
+    let voulu = std::path::PathBuf::from(demande);
+    if voulu.exists() { return voulu; }
+    // « Adobe Photoshop 2026 » → (« Adobe Photoshop », 2026) ; écarte « Adobe Photoshop (Beta) »
+    fn annee(nom: &str) -> Option<(&str, u32)> {
+        let (base, a) = nom.rsplit_once(' ')?;
+        if !base.starts_with("Adobe ") || a.len() != 4 { return None; }
+        a.parse().ok().map(|a| (base, a))
+    }
+    for dossier in voulu.ancestors().skip(1) {
+        let Some((base, _)) = dossier.file_name().and_then(|n| n.to_str()).and_then(annee) else { continue };
+        let (Some(parent), Ok(relatif)) = (dossier.parent(), voulu.strip_prefix(dossier)) else { break };
+        let recent = fs::read_dir(parent).ok().and_then(|rd| rd.flatten()
+            .filter_map(|e| {
+                let nom = e.file_name().to_string_lossy().to_string();
+                let (b, a) = annee(&nom)?;
+                let exe = e.path().join(relatif);
+                (b == base && exe.is_file()).then_some((a, exe))
+            })
+            .max_by_key(|(a, _)| *a));
+        if let Some((_, exe)) = recent { return exe; }
+        break;
+    }
+    voulu
+}
+
+/// Exécutable Adobe réellement utilisé pour ce chemin (null : introuvable)
+#[tauri::command]
+fn chemin_adobe(path: String) -> Option<String> {
+    let exe = adobe_installe(&path);
+    let programme = exe.is_file() && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+    programme.then(|| exe.to_string_lossy().to_string())
+}
+
+// Vérifier si Illustrator existe au chemin spécifié (ou dans une autre version installée)
 #[tauri::command]
 fn check_illustrator_exists(path: String) -> bool {
-    std::path::Path::new(&path).exists()
+    adobe_installe(&path).exists()
 }
 
 // Écrit un fichier BINAIRE (base64) dans le dossier temp et retourne son chemin
@@ -279,13 +315,14 @@ async fn lire_page_google(url: String) -> Result<ReponseWeb, String> {
 // Ouvre un fichier avec une application donnée (Photoshop, etc.)
 #[tauri::command]
 fn open_file_with(app_path: String, file_path: String) -> Result<(), String> {
-    if !std::path::Path::new(&app_path).exists() {
+    let app = adobe_installe(&app_path);
+    if !app.exists() {
         return Err(format!("Application non trouvée : {}", app_path));
     }
     if !std::path::Path::new(&file_path).exists() {
         return Err(format!("Fichier non trouvé : {}", file_path));
     }
-    Command::new(&app_path)
+    Command::new(&app)
         .arg(&file_path)
         .spawn()
         .map_err(|e| format!("Erreur lancement : {}", e))?;
@@ -315,7 +352,8 @@ fn save_and_open_in_illustrator(
     file_name: String,
     content: String,
 ) -> Result<String, String> {
-    if !std::path::Path::new(&illustrator_path).exists() {
+    let illustrator = adobe_installe(&illustrator_path);
+    if !illustrator.exists() {
         return Err(format!("Illustrator non trouvé : {}", illustrator_path));
     }
 
@@ -325,7 +363,7 @@ fn save_and_open_in_illustrator(
     fs::write(&file_path, &content)
         .map_err(|e| format!("Erreur écriture fichier temporaire : {}", e))?;
 
-    Command::new(&illustrator_path)
+    Command::new(&illustrator)
         .arg(&file_path)
         .spawn()
         .map_err(|e| format!("Erreur lancement Illustrator : {}", e))?;
@@ -448,7 +486,7 @@ var params = {};
         .map_err(|e| format!("Erreur écriture script temporaire: {}", e))?;
 
     // Exécuter Illustrator avec le script
-    let output = Command::new(&illustrator_path)
+    let output = Command::new(adobe_installe(&illustrator_path))
         .arg("-run")
         .arg(temp_script_path.to_string_lossy().to_string())
         .output()
@@ -872,6 +910,7 @@ pub fn run() {
             quit_app,
             get_illustrator_path,
             check_illustrator_exists,
+            chemin_adobe,
             run_illustrator_script,
             get_fabrik_assets_path,
             save_and_open_in_illustrator,
@@ -956,4 +995,44 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests_adobe {
+    use super::*;
+
+    #[test]
+    fn version_adobe_la_plus_recente() {
+        let racine = env::temp_dir().join(format!("gd-adobe-{}", std::process::id()));
+        let exe = |d: &str| racine.join(d).join("Photoshop.exe");
+        let poser = |d: &str| { fs::create_dir_all(racine.join(d)).unwrap(); fs::write(exe(d), b"").unwrap(); };
+        let demande = exe("Adobe Photoshop 2026").to_string_lossy().to_string();
+        // rien d'installé : le chemin demandé est rendu tel quel (message d'erreur inchangé)
+        fs::create_dir_all(&racine).unwrap();
+        assert_eq!(adobe_installe(&demande), exe("Adobe Photoshop 2026"));
+        // 2026 désinstallé (dossier resté vide), 2025 et 2027 présents, plus une bêta et un autre logiciel : 2027
+        fs::create_dir_all(racine.join("Adobe Photoshop 2026")).unwrap();
+        for d in ["Adobe Photoshop 2025", "Adobe Photoshop 2027", "Adobe Photoshop (Beta)", "Adobe Illustrator 2028"] { poser(d); }
+        assert_eq!(adobe_installe(&demande), exe("Adobe Photoshop 2027"));
+        // réglage automatique (année 0000) : la plus récente ; un dossier n'est pas un programme
+        assert_eq!(adobe_installe(&exe("Adobe Photoshop 0000").to_string_lossy()), exe("Adobe Photoshop 2027"));
+        assert_eq!(chemin_adobe(racine.join("Adobe Photoshop 2027").to_string_lossy().to_string()), None);
+        // la version demandée est installée : on la garde
+        poser("Adobe Photoshop 2026");
+        assert_eq!(adobe_installe(&demande), exe("Adobe Photoshop 2026"));
+        // Illustrator : exécutable dans des sous-dossiers
+        let sous = r"Support Files\Contents\Windows";
+        let ai = |a: &str| racine.join(a).join(sous).join("Illustrator.exe");
+        fs::create_dir_all(ai("Adobe Illustrator 2027").parent().unwrap()).unwrap();
+        fs::write(ai("Adobe Illustrator 2027"), b"").unwrap();
+        assert_eq!(adobe_installe(&ai("Adobe Illustrator 2026").to_string_lossy()), ai("Adobe Illustrator 2027"));
+        fs::remove_dir_all(&racine).unwrap();
+    }
+
+    /// Sur ce poste : `cargo test --lib adobe_reel -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn adobe_reel() {
+        println!("{}", adobe_installe(r"C:\Program Files\Adobe\Adobe Photoshop 0000\Photoshop.exe").display());
+    }
 }

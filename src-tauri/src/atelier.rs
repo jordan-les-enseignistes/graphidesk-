@@ -347,7 +347,12 @@ pub(crate) fn archive(dir: &Path) -> bool { lire_json(&dir.join("archive.json"))
 /// Archive (ou ressort) un dossier de l'Atelier : il passe dans « Archivés » ; à l'archivage, les fichiers de travail de l'IA
 /// sont supprimés (place disque, voir atelier_menage) : la conversation et les livrables restent. Renvoie les octets libérés.
 #[tauri::command]
-pub fn atelier_archiver(id: String, archive: bool) -> Result<u64, String> {
+pub fn atelier_archiver(app: tauri::AppHandle, id: String, archive: bool) -> Result<u64, String> {
+    if archive { crate::atelier_navigateur_vue::fermer_dossier(&app, &id); }
+    archiver(id, archive)
+}
+
+fn archiver(id: String, archive: bool) -> Result<u64, String> {
     let d = dossier(&id)?;
     ecrire_json(&d.join("archive.json"), &serde_json::json!({ "archive": archive, "t": horodatage().0 }))?;
     if archive { return crate::atelier_menage::menage_archive(&id); }
@@ -388,7 +393,7 @@ pub fn atelier_refabrication(id: String, co: String, brief: String, photos: Opti
     v["etapes"] = json!(["refab", "bat", "rangement", "mails", "fab"]);
     v["refab"] = json!({ "co": co, "chemin": sous, "t": horodatage().0 });
     ecrire_json(&f, &v)?;
-    if archive(&d) { atelier_archiver(id.clone(), false)?; }
+    if archive(&d) { archiver(id.clone(), false)?; }
     // en attente d'un retour client : la refabrication le remplace (pas de « retour du client » en plus)
     if attente_client(&d) { let _ = fs::remove_file(d.join("attente_client.json")); }
     noter_journal(&d, &format!("Refabrication : nouveau dossier {co}, rangé dans {sous} (le dossier d'origine n'est pas modifié)."))?;
@@ -759,9 +764,9 @@ mod tests {
         assert!(id.ends_with("_CAMIF_HABITAT_LOURDES"), "{id}");
         // sans modèle choisi : BAT au modèle Les Enseignistes ; un dossier peut être archivé puis ressorti
         assert_eq!(lire_json(&dossier(&id).unwrap().join("demande.json")).unwrap()["modeles"], json!(["les_enseignistes"]));
-        atelier_archiver(id.clone(), true).unwrap();
+        archiver(id.clone(), true).unwrap();
         assert!(atelier_lister().unwrap().iter().any(|r| r.id == id && r.archive));
-        atelier_archiver(id.clone(), false).unwrap();
+        archiver(id.clone(), false).unwrap();
         // lien avec « Mes Dossiers » et suivi des mises à jour proposées par l'IA
         atelier_lier(id.clone(), Some("d-123".into())).unwrap();
         assert_eq!(lire_json(&dossier(&id).unwrap().join("demande.json")).unwrap()["dossier"]["id"], "d-123");
@@ -865,7 +870,7 @@ mod tests {
         assert!(atelier_image(dossier(&id).unwrap().join("photos").join(&photo).to_string_lossy().to_string()).unwrap().starts_with("data:image/jpeg;base64,"));
         assert!(atelier_image("C:/Windows/win.ini".into()).is_err());
         // refabrication (Jordan, 07/12/2026) : dossier archivé, nouveau numéro CO, sous-dossier REFAB_<co> dans le dossier d'origine
-        atelier_archiver(id.clone(), true).unwrap();
+        archiver(id.clone(), true).unwrap();
         assert!(atelier_refabrication(id.clone(), "CO2612".into(), "Lettres à 20 cm".into(), None).is_err());
         assert!(atelier_refabrication(id.clone(), "CO2612-6051".into(), "  ".into(), None).is_err());
         assert!(atelier_refabrication(id.clone(), "CO2612-6051".into(), "".into(), Some(vec!["capture.png".into()])).is_ok());

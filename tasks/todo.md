@@ -1276,3 +1276,18 @@ et accepte des commandes ; DossIzy affiche les MÊMES écrans (EcranAnalyse) dan
 - [x] Libellés GraphiDesk des 5 outils (`atelier_claude.rs`, test OK)
 - [x] DÉPLOYÉ le 30/11/2026 15:3x : 2 lignes dans server.mjs (import + enregistrerStreetView), Bêta reconstruite 15:25 (libellés), appel réel OK
 - [ ] Test Jordan sur un vrai dossier, SANS consigne dans le skill (voir si l'IA dit seule « pas de Street View ici »)
+
+## DossIzy : un navigateur par dossier (Jordan, 30/12/2026)
+Un compte = un seul jeu de connexions et un seul port ; chaque dossier a SA vue sur ce compte, repérée par son identifiant interne (cible CDP).
+- [x] Rust (`atelier_navigateur_vue.rs`) : vues par (compte, dossier), port gardé par compte, ouverture sans voler la frappe, fermeture à l'archivage
+- [x] Connecteur : l'IA d'un dossier ne pilote que SA vue (jamais « la dernière page »), `navigateur_fermer` ne ferme que la sienne
+- [x] Interface : panneau et pastille du dossier affiché seulement ; réduit / scindé / plein écran retenu par dossier
+- [x] Preuve : appli d'essai isolée (vrai module Rust + vrai connecteur, 2 dossiers en même temps sur le même compte), sans toucher au GraphiDesk de Jordan
+- [x] Trouvé pendant l'essai : deux téléchargements par bouton en même temps se mélangeaient (réglage commun au compte) → dossier provisoire commun, chacun reprend le sien
+- [ ] Publication (accord de Jordan), puis test réel par Jordan avec deux dossiers
+
+## Photoshop : plus d'année en dur, chemin modifiable (30/12/2026)
+- [x] `adobe_installe` (lib.rs) : chemin demandé s'il existe, sinon la version la plus récente installée (Photoshop et Illustrator)
+- [x] Réglage « Photoshop » dans les deux fenêtres « Générer le PSD » (Mesure photo, Maquette VT) : Parcourir, saisie, Automatique
+- [x] Tests Rust, tsc, aperçu du réglage (automatique, choisi, introuvable, choix désinstallé)
+- [x] Vrai PSD ouvert depuis la Bêta (2026 demandé, 2027 lancé), publication avec la 1.18.14

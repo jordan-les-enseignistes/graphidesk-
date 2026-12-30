@@ -31,14 +31,11 @@ import {
 } from "../engine/psdExport";
 import { getOffscreenCanvas } from "../engine/offscreen";
 import { DEFAULT_ILLUSTRATOR_PATH } from "@/components/fabrik/types";
+import { CheminPhotoshop, cheminPhotoshop } from "./CheminPhotoshop";
 import { useState } from "react";
 
 // même clé que FabRik : le chemin Illustrator est partagé
 const ILLUSTRATOR_PATH_KEY = "fabrik_illustrator_path";
-// chemin Photoshop (spécifique au module Mesure)
-const PHOTOSHOP_PATH_KEY = "measure_photoshop_path";
-const DEFAULT_PHOTOSHOP_PATH =
-  "C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\Photoshop.exe";
 
 /** Affichage des cotes : "≈ arrondi 5 mm" pour une estimation photo,
  *  valeur EXACTE pour une cote réelle saisie à la main */
@@ -108,8 +105,7 @@ function PsdExportButton() {
           : "Génération du PSD en cours...",
         { duration: 3000 }
       );
-      const photoshopPath =
-        localStorage.getItem(PHOTOSHOP_PATH_KEY) ?? DEFAULT_PHOTOSHOP_PATH;
+      const photoshopPath = cheminPhotoshop();
       let ouverts = 0;
       const chemins: string[] = [];
       for (let i = 0; i < parPhoto.length; i++) {
@@ -145,7 +141,7 @@ function PsdExportButton() {
         );
       } else if (chemins.length > 0) {
         toast.info(
-          `PSD généré(s) : ${chemins.join(" • ")} — ouvre-les manuellement (Photoshop non trouvé à "${photoshopPath}")`
+          `PSD généré(s) : ${chemins.join(" • ")} — ouvre-les depuis Photoshop (GraphiDesk ne l'a pas trouvé : indique son chemin dans la fenêtre « Générer le PSD »)`
         );
       }
     } catch (err) {
@@ -210,6 +206,7 @@ function PsdExportButton() {
               ? "Un PSD est généré par photo (toutes ses faces réunies)."
               : "Décoche par exemple le fond de devanture si tu ne veux que les vitrines."}
           </p>
+          <CheminPhotoshop />
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowDialog(false)}>
               Annuler

@@ -37,7 +37,7 @@ import { etatOutils, type EtatOutils } from "@/lib/batizy/outils";
 import { compteAClasser, ecrireLaissezPasser, envoyerPropositions, exporterPreferences, synchroniserConsignes } from "@/lib/batizy/consignes";
 import {
   ETAPES_ATELIER, LIBELLE_STATUT, MODELES_BAT, arreterClaude, fabFaite, derniereVersion, estCachee, refabriquer, noterDevisRefab, REF_COMMANDE, creerSession, deposerPhoto, derniereLigne, duree, envoyerEntree, envoyerMaintenant, etatClaude, etatGlobal,
-  imageLocale, lancerClaude, lirePieces, detecterLivrables, etapesOrdonnees, estSuite, etatRelance, relanceFaite, decalerRelance, texteDepuisHtml, annulerRelance, reportEnCours, texteRelance, enMairie, fixerMairie, libelleMairie, seuilRelance, copierPourFreshProcess, surCopieFreshProcess, envoiEnClair, deposerPiece, devisDolibarr, refDolibarr, type DevisDolibarrDossizy, estImage, groupeDossier, lireSession, listerSessions, archiverSession, attenteClient, batParti, attendVisite, changerChemin, derniereActivite, infoRelance, lierDossier, livrablesCites, mo, placeSession, renommerSession, suiviLire, suiviNoter, nomDepuisChemin, quiSurEtape, recapDossier, tempsDossier, ticClaude, titreEtape, type Entree, type EtapeSession,
+  imageLocale, lancerClaude, erreurConnexion, lirePieces, detecterLivrables, etapesOrdonnees, estSuite, etatRelance, relanceFaite, decalerRelance, texteDepuisHtml, annulerRelance, reportEnCours, texteRelance, enMairie, fixerMairie, libelleMairie, seuilRelance, copierPourFreshProcess, surCopieFreshProcess, envoiEnClair, deposerPiece, devisDolibarr, refDolibarr, type DevisDolibarrDossizy, estImage, groupeDossier, lireSession, listerSessions, archiverSession, attenteClient, batParti, attendVisite, changerChemin, derniereActivite, infoRelance, lierDossier, livrablesCites, mo, placeSession, renommerSession, suiviLire, suiviNoter, nomDepuisChemin, quiSurEtape, recapDossier, tempsDossier, ticClaude, titreEtape, type Entree, type EtapeSession,
   type EtatClaude, type EtatSession, type IdEtape, type LecturePieces, type LivrableDetecte, type ModeleBat, type QuestionSession, type ResumeSession, type StatutEtape, type TempsDossier, type TourClaude, type TypeEntree,
   attendPreparationFp, demanderPreparationFp, preparationEnCoursFp, preparationFp, validationFab,
 } from "@/lib/batizy/atelier";
@@ -523,7 +523,7 @@ function Bulle({ de, children, t, entete }: { de: "claude" | "moi"; children: Re
 }
 
 // =================================================================== conversation d'un dossier
-function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArchive }: { id: string; onEtat: (etat: EtatSession) => void; onLivrables: () => void; archive: boolean; attente: boolean; resume?: ResumeSession; onArchive: (retourAccueil?: boolean) => void }) {
+function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArchive, onCompte }: { id: string; onCompte: () => void; onEtat: (etat: EtatSession) => void; onLivrables: () => void; archive: boolean; attente: boolean; resume?: ResumeSession; onArchive: (retourAccueil?: boolean) => void }) {
   const [etat, setEtat] = useState<EtatSession | null>(null);
   const moi = useAuthStore((st) => st.profile?.id ?? null);
   const queryClient = useQueryClient();
@@ -1008,13 +1008,16 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
                 <div className="self-start rounded-2xl rounded-tl-md bg-[var(--vz-surface)] border border-[var(--vz-border)] px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] max-w-[680px]"><TexteLiens texte={tr.resultat} /></div>
               </Bulle>
             );
-            const connexion = /authenticat|401|log ?in|OAuth/i.test(tr.resultat ?? "");
+            const connexion = erreurConnexion(tr);
             return (
               <div key={`t${tr.ms}`} className={`${CARTE} self-center max-w-[680px] w-full p-4 flex flex-col gap-2.5 border-[var(--vz-err-bord)]`}>
                 <p className="m-0 flex items-start gap-2 text-[14px]"><AlertTriangle className="w-[18px] h-[18px] mt-0.5 shrink-0 text-[var(--vz-err)]" />
-                  <span><strong>{connexion ? "DossIzy n'est pas connecté sur ce PC." : "DossIzy s'est arrêté sur une erreur."}</strong>{" "}
-                    {connexion ? "Ouvre un terminal, tape « claude » puis « /login » et connecte-toi, puis relance." : <span className="text-[var(--vz-muted)]">{tr.resultat}</span>}</span></p>
-                {x.dernier && !actif && <button type="button" onClick={() => void relancer()} className={PETIT_BOUTON + " self-start"}><RotateCcw className="w-4 h-4" /> Relancer DossIzy</button>}
+                  <span><strong>{connexion?.titre ?? "DossIzy s'est arrêté sur une erreur."}</strong>{" "}
+                    {connexion ? connexion.aide : <span className="text-[var(--vz-muted)]">{tr.resultat}</span>}</span></p>
+                {x.dernier && !actif && <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void relancer()} className={PETIT_BOUTON}><RotateCcw className="w-4 h-4" /> Relancer DossIzy</button>
+                  {connexion && <button type="button" onClick={onCompte} className={PETIT_BOUTON}><Settings className="w-4 h-4" /> Ouvrir Réglages, Compte</button>}
+                </div>}
               </div>
             );
           }
@@ -2539,7 +2542,8 @@ export default function BatizyAtelier({ actif }: { actif: boolean }) {
   const [alerteCompte, setAlerteCompte] = useState(false);
   const [aClasser, setAClasser] = useState(0);   // pastille du bouton Réglages : règles apprises à classer / à valider  // compte Claude du profil DossIzy pas connecté : fenêtre à l'ouverture
 
-  const nav = useNavigateurIntegre();   // navigateur intégré : sites ouverts par DossIzy, réduit / scindé / plein écran
+  // navigateur intégré : les sites ouverts par DossIzy pour LE dossier affiché (chaque dossier a les siens), réduit / scindé / plein écran
+  const nav = useNavigateurIntegre(nouveau || stats || reglages ? null : ouverte);
   const [occupes, setOccupes] = useState<string[]>([]);   // dossiers sur lesquels DossIzy travaille (plusieurs en même temps)
   // boucle de l'Atelier : réveille Claude si un dossier l'attend (nouveau dossier, action de l'utilisateur), puis rafraîchit la liste
   const charger = useCallback(async () => {
@@ -2768,7 +2772,7 @@ export default function BatizyAtelier({ actif }: { actif: boolean }) {
         <Accueil prenom={prenom} sessions={sessions ?? []} occupes={occupes} onOuvrir={ouvrir} onNouveau={() => setNouveau(true)} onChange={() => void charger()} />
       ) : (
         <>
-          <Conversation key={ouverte} id={ouverte} onEtat={surEtat} onLivrables={() => setPanneau(true)}
+          <Conversation key={ouverte} id={ouverte} onCompte={() => { setOngletReglages("compte"); setReglages(true); setPanneau(false); }} onEtat={surEtat} onLivrables={() => setPanneau(true)}
             archive={!!sessions?.find((r) => r.id === ouverte)?.archive} attente={!!sessions?.find((r) => r.id === ouverte)?.attente_client} resume={sessions?.find((r) => r.id === ouverte)}
             onArchive={(retourAccueil) => { void charger(); if (retourAccueil) accueil(); }} />
           {etatOuvert && <div className="hidden xl:flex h-full"><Livrables etat={etatOuvert} /></div>}
@@ -2781,7 +2785,7 @@ export default function BatizyAtelier({ actif }: { actif: boolean }) {
       )}
       </div>
       {nav.vues.length > 0 && (
-        <PanneauNavigateur vues={nav.vues} actif={nav.actif} setActif={nav.setActif} disposition={nav.disposition}
+        <PanneauNavigateur key={nav.cle} vues={nav.vues} toutes={nav.toutes} actif={nav.actif} setActif={nav.setActif} disposition={nav.disposition}
           setDisposition={nav.setDisposition} visible={actif} onFerme={() => void nav.charger()} />
       )}
       {nav.disposition === "reduit" && <PastilleNavigateur vues={nav.vues} setDisposition={nav.setDisposition} />}

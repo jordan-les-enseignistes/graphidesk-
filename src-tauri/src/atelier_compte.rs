@@ -4,8 +4,9 @@
 //!   ni les consignes personnelles, ni les rappels automatiques, ni les skills du profil Claude de l'utilisateur.
 //! - Réglages écrits ici, ceux qui font la qualité de l'IA de Jordan : Opus 5.5, conseiller Fable, mémoire de travail 1 M,
 //!   conservation des conversations 10 ans, mémoire automatique COMMUNE à tous les dossiers du poste (pas dossier par dossier).
-//! - Les dossiers commencés AVANT gardent le profil de l'utilisateur jusqu'au bout (aucune migration) : chaque dossier
-//!   retient son profil (`claude/etat.json` → « profil »).
+//! - Les dossiers commencés AVANT gardent le profil de l'utilisateur : chaque dossier retient son profil (`claude/etat.json` →
+//!   « profil »). Si la connexion personnelle a expiré, ils passent sur le profil DossIzy au lancement suivant, avec une COPIE
+//!   de leur conversation (Jordan, 30/12/2026 : connexion personnelle expirée le 22/12, dossiers bloqués).
 //! - Connexion : `claude auth login` dans une fenêtre visible (la page de connexion s'ouvre dans le navigateur) ;
 //!   état : `claude auth status` (JSON : connecté, adresse du compte, échéance).
 //! - Jamais de clé d'API : elle passerait avant l'abonnement (facturation à l'usage).
@@ -242,6 +243,64 @@ pub(crate) fn profil_du_dossier(etat: &Value) -> &'static str {
     }
 }
 
+/// Message d'un tour arrêté par une connexion Claude expirée ou absente
+fn refus_de_connexion(texte: &str) -> bool {
+    let t = texte.to_lowercase();
+    ["failed to authenticate", "invalid authentication", "authentication_error", "oauth token", "not logged in", "please run /login"].iter().any(|m| t.contains(m))
+}
+
+/// La connexion personnelle de l'utilisateur (~/.claude) est-elle perdue ? Seulement si Claude le dit clairement
+/// (commande impossible ou réponse illisible : on ne conclut pas)
+fn personnel_deconnecte() -> bool {
+    let mut c = commande(&exe_claude());
+    for (k, _) in std::env::vars() { if k.starts_with("CLAUDE") { c.env_remove(k); } }
+    c.env_remove("ANTHROPIC_API_KEY").env_remove("ANTHROPIC_BASE_URL").env_remove("ANTHROPIC_AUTH_TOKEN");
+    let j: Value = c.args(["auth", "status"]).output().ok().and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or(Value::Null);
+    j["loggedIn"] == false
+}
+
+fn copier_dossier(de: &std::path::Path, vers: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(vers)?;
+    for e in fs::read_dir(de)?.flatten() {
+        let cible = vers.join(e.file_name());
+        if e.path().is_dir() { copier_dossier(&e.path(), &cible)?; } else { fs::copy(e.path(), cible)?; }
+    }
+    Ok(())
+}
+
+/// Copie la conversation `sid` d'un dossier d'un profil Claude à l'autre (l'original reste) ; faux si elle est introuvable
+fn copier_conversation(de: &std::path::Path, vers: &std::path::Path, dossier: &std::path::Path, sid: &str) -> Result<bool, String> {
+    if sid.is_empty() { return Ok(false); }
+    let code = crate::atelier_menage::code_projet(dossier);
+    let (source, cible) = (de.join("projects").join(&code), vers.join("projects").join(&code));
+    let nom = format!("{sid}.jsonl");
+    if !source.join(&nom).is_file() { return Ok(cible.join(&nom).is_file()); }
+    if cible.join(&nom).is_file() { return Ok(true); }   // déjà copiée : jamais écrasée
+    let texte = |e: std::io::Error| format!("Conversation du dossier impossible à copier : {e}");
+    fs::create_dir_all(&cible).map_err(texte)?;
+    if source.join(sid).is_dir() { copier_dossier(&source.join(sid), &cible.join(sid)).map_err(texte)?; }
+    // le fichier principal en dernier et d'un coup : une copie interrompue ne passe jamais pour une conversation complète
+    let provisoire = cible.join(format!("{sid}.copie"));
+    fs::copy(source.join(&nom), &provisoire).map_err(texte)?;
+    fs::rename(&provisoire, cible.join(&nom)).map_err(texte)?;
+    Ok(true)
+}
+
+/// Profil avec lequel lancer un dossier. Dossier resté sur la connexion personnelle alors qu'elle a expiré : il passe sur
+/// celle de DossIzy (si elle est connectée), conversation copiée. Conversation à reprendre introuvable : rien ne change.
+pub(crate) fn profil_au_lancement(etat: &Value, dossier: &std::path::Path, reprise: bool) -> Result<&'static str, String> {
+    let profil = profil_du_dossier(etat);
+    if profil == "dossizy" || !profil_connecte() { return Ok(profil); }
+    let refuse = etat["tours"].as_array().and_then(|a| a.last())
+        .map(|t| t["erreur"] == true && refus_de_connexion(t["resultat"].as_str().unwrap_or(""))).unwrap_or(false);
+    if !refuse && !personnel_deconnecte() { return Ok(profil); }
+    if reprise {
+        let personnel = PathBuf::from(std::env::var("USERPROFILE").map_err(|e| e.to_string())?).join(".claude");
+        if !copier_conversation(&personnel, &dossier_profil()?, dossier, etat["sid"].as_str().unwrap_or(""))? { return Ok(profil); }
+    }
+    Ok("dossizy")
+}
+
 /// Date ISO (UTC) sans dépendance externe
 mod chrono_lite {
     pub struct Date(u64);
@@ -277,6 +336,53 @@ mod tests {
         assert_eq!(profil_du_dossier(&json!({ "tours": [{ "ms": 1 }] })), "personnel");
         assert_eq!(profil_du_dossier(&json!({ "profil": "personnel", "tours": [] })), "personnel");
         assert_eq!(profil_du_dossier(&json!({ "profil": "dossizy", "tours": [{ "ms": 1 }] })), "dossizy");
+    }
+
+    #[test]
+    fn refus_de_connexion_reconnu() {
+        assert!(refus_de_connexion("Failed to authenticate: this login reached its time limit and cannot be renewed."));
+        assert!(refus_de_connexion("Not logged in · Please run /login"));
+        assert!(!refus_de_connexion("L'IA s'est arrêtée avant la fin du tour."));
+        assert!(!refus_de_connexion("FreshProcess demande une connexion (erreur 401)"));
+    }
+
+    /// Vrai poste, connexion personnelle expirée et DossIzy connecté : `BASCULE_ETAT=<etat.json> BASCULE_DOSSIER=<dossier>
+    /// cargo test --lib bascule_reelle -- --ignored --nocapture` (l'état n'est pas modifié)
+    #[test]
+    #[ignore]
+    fn bascule_reelle() {
+        let etat = lire_json(std::path::Path::new(&std::env::var("BASCULE_ETAT").unwrap())).unwrap();
+        let dossier = PathBuf::from(std::env::var("BASCULE_DOSSIER").unwrap());
+        assert_eq!(profil_du_dossier(&etat), "personnel");
+        assert!(personnel_deconnecte(), "connexion personnelle perdue");
+        assert_eq!(profil_au_lancement(&etat, &dossier, true), Ok("dossizy"));
+        // conversation introuvable dans les deux profils : le dossier ne bouge pas
+        let mut perdu = etat.clone(); perdu["sid"] = json!("00000000-0000-4000-8000-000000000000");
+        assert_eq!(profil_au_lancement(&perdu, &dossier, true), Ok("personnel"));
+    }
+
+    #[test]
+    fn conversation_copiee_sans_toucher_l_original() {
+        let t = std::env::temp_dir().join("dossizy_bascule_test");
+        let _ = fs::remove_dir_all(&t);
+        let (de, vers, dossier) = (t.join("perso"), t.join("dossizy"), std::path::Path::new("C:\\batizy\\2026-12-02_EXEMPLE"));
+        let code = crate::atelier_menage::code_projet(dossier);
+        assert_eq!(code, "C--batizy-2026-12-02-EXEMPLE");
+        let source = de.join("projects").join(&code);
+        fs::create_dir_all(source.join("abc").join("subagents")).unwrap();
+        fs::write(source.join("abc.jsonl"), "conversation").unwrap();
+        fs::write(source.join("abc").join("subagents").join("x.jsonl"), "sous-agent").unwrap();
+        let cible = vers.join("projects").join(&code);
+        assert_eq!(copier_conversation(&de, &vers, dossier, "absente"), Ok(false));
+        assert_eq!(copier_conversation(&de, &vers, dossier, "abc"), Ok(true));
+        assert_eq!(fs::read_to_string(cible.join("abc.jsonl")).unwrap(), "conversation");
+        assert_eq!(fs::read_to_string(cible.join("abc").join("subagents").join("x.jsonl")).unwrap(), "sous-agent");
+        assert!(source.join("abc.jsonl").is_file(), "l'original reste");
+        // la suite écrite dans le profil DossIzy n'est jamais écrasée par l'ancienne
+        fs::write(cible.join("abc.jsonl"), "conversation et suite").unwrap();
+        assert_eq!(copier_conversation(&de, &vers, dossier, "abc"), Ok(true));
+        assert_eq!(fs::read_to_string(cible.join("abc.jsonl")).unwrap(), "conversation et suite");
+        let _ = fs::remove_dir_all(&t);
     }
 
     #[test]

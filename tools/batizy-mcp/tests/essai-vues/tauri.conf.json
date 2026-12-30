@@ -1,0 +1,1 @@
+{ "productName": "essai-vues", "version": "0.1.0", "identifier": "fr.essai.vues.temporaire", "build": { "frontendDist": "dist" }, "app": { "windows": [], "security": { "csp": null } }, "bundle": { "active": false, "icon": ["../../../../src-tauri/icons/icon.ico"] } }

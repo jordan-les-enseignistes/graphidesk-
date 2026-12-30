@@ -326,7 +326,13 @@ export const envoyerMaintenant = (id: string, entrees: string[]) => invoke<void>
 export const imageLocale = (chemin: string) => invoke<string>("atelier_image", { chemin });
 
 /** Un « tour » de l'IA : GraphiDesk le lance, Claude travaille puis rend la main quand il a besoin de l'utilisateur */
-export interface TourClaude { ms: number; t: string; sid: string; fin: boolean; fin_ms?: number; resultat?: string; erreur?: boolean; cout?: number | null; reprise?: boolean }
+export interface TourClaude { ms: number; t: string; sid: string; fin: boolean; fin_ms?: number; resultat?: string; erreur?: boolean; cout?: number | null; reprise?: boolean; profil?: "dossizy" | "personnel" }
+/** Tour arrêté par une connexion Claude expirée ou absente : quelle connexion, et quoi faire (null : autre erreur) */
+export function erreurConnexion(t: Pick<TourClaude, "resultat" | "profil">): { titre: string; aide: string } | null {
+  if (!/failed to authenticate|invalid authentication|authentication_error|oauth token|not logged in|please run \/login/i.test(t.resultat ?? "")) return null;
+  if (t.profil === "dossizy") return { titre: "La connexion Claude de DossIzy ne marche plus.", aide: "Renouvelle-la dans Réglages, onglet Compte, puis relance." };
+  return { titre: "La connexion Claude personnelle de ce PC a expiré.", aide: "Ce dossier l'utilisait encore. Relance : il passera sur la connexion de DossIzy. Si ce message revient, connecte DossIzy dans Réglages, onglet Compte." };
+}
 /** `complet` : DossIzy travaille déjà sur le maximum de dossiers en même temps, celui-ci attend une place */
 export interface EtatClaude { actif: boolean; complet: boolean; activite: string | null; tours: TourClaude[] | null; claude: string }
 export const etatClaude = (id: string) => invoke<EtatClaude>("atelier_claude_etat", { id });

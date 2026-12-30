@@ -396,12 +396,12 @@ Relis les consignes communes de DossIzy (SKILL.md, chemin donne par le connecteu
     // jamais de clé d'API : Claude Code la prendrait avant l'abonnement (facturation à l'usage)
     c.env_remove("ANTHROPIC_API_KEY");
     // profil Claude du dossier (lot 3) : un dossier neuf prend le profil réservé à DossIzy s'il est connecté ; un dossier
-    // commencé avant garde le profil de l'utilisateur jusqu'au bout (ses conversations y sont : aucune migration)
-    let profil = crate::atelier_compte::profil_du_dossier(&e);
+    // commencé avant garde le profil de l'utilisateur, sauf si cette connexion a expiré (conversation copiée, voir atelier_compte)
+    let profil = crate::atelier_compte::profil_au_lancement(&e, &dossier(id)?, reprise)?;
     if profil == "dossizy" { crate::atelier_compte::appliquer_profil(&mut c)?; }
     e["profil"] = json!(profil);
 
-    let mut tour = json!({ "ms": ms as u64, "t": ms_iso, "sid": sid, "log": log, "reprise": reprise, "fin": false });
+    let mut tour = json!({ "ms": ms as u64, "t": ms_iso, "sid": sid, "log": log, "reprise": reprise, "profil": profil, "fin": false });
     let resultat = c.spawn();
     let pid = match &resultat { Ok(enfant) => enfant.id() as u64, Err(_) => 0 };
     if let Err(x) = &resultat {

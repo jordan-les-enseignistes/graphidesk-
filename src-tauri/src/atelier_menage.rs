@@ -101,10 +101,15 @@ pub(crate) fn menage_archive(id: &str) -> Result<u64, String> {
     Ok(avant.saturating_sub(taille(&d)) + allege)
 }
 
+/// Nom du dossier de conversations que Claude Code donne à un dossier de travail
+pub(crate) fn code_projet(d: &Path) -> String {
+    d.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+}
+
 /// Conversations Claude Code d'un dossier (`<profil>/projects/<chemin du dossier encodé>/…/*.jsonl`), dans tous les profils
 /// où elles peuvent être : celui de l'utilisateur (ou CLAUDE_CONFIG_DIR) et le profil réservé à DossIzy
 pub(crate) fn conversations_du_dossier(d: &Path) -> Vec<PathBuf> {
-    let code: String = d.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let code = code_projet(d);
     let mut profils: Vec<PathBuf> = vec![];
     if let Ok(c) = std::env::var("CLAUDE_CONFIG_DIR") { profils.push(PathBuf::from(c)); }
     if let Ok(u) = std::env::var("USERPROFILE") { profils.push(Path::new(&u).join(".claude")); }
