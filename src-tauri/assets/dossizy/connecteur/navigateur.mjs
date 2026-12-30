@@ -113,7 +113,7 @@ export function enregistrerNavigateur(serveur, { texte, image, repondre, protege
     if (a.adresse && !N.siteAutorise(a.adresse, c.sites)) throw new Error(`adresse hors des sites du compte (${c.sites.join(", ")}) : ${a.adresse}`);
     if (a.adresse && c.achats !== false && N.PAGE_PAIEMENT.test(a.adresse)) throw new Error("page de paiement : c'est au graphiste de commander et payer");
     const { s, page } = await ouvrirSession(a);
-    if (a.adresse) await page.goto(a.adresse, { waitUntil: "domcontentloaded", timeout: 45000 }).catch((e) => { if (!/ERR_BLOCKED_BY_CLIENT/.test(e.message)) throw e; });
+    if (a.adresse) await N.allerA(page, a.adresse).catch((e) => { if (!/ERR_BLOCKED_BY_CLIENT/.test(e.message)) throw e; });
     journal(a.id, { action: "ouvrir", compte: c.id, adresse: a.adresse || page.url() });
     return rapport(s, await N.pageActive(s));
   }));

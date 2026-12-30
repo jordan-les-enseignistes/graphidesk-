@@ -349,6 +349,80 @@ async function pageDeLaVue(context, cible) {
   }
   throw new Error("la vue du navigateur de ce dossier est introuvable : réessaie");
 }
+/** Garde-fou « sites du compte » de la vue intégrée : seules les PAGES passent par nous, plus chaque fichier (Jordan, 30/12/2026 :
+ *  FreshProcess charge ~140 scripts, tous retenus un par un et sans cache ; la page Tâches mettait 3 fois plus de temps). */
+async function garderSites(s) {
+  s.garde = await s.context.newCDPSession(s.page);
+  s.garde.on("Fetch.requestPaused", (e) => {
+    // frameId de la page principale = identifiant de la vue ; une redirection est suivie (connexion d'un site par un autre domaine),
+    // `diagnostic` signale alors « hors_site »
+    const refuser = e.frameId === s.cible && !e.redirectedRequestId && !siteAutorise(e.request.url, s.compte.sites);
+    if (refuser) s.bloques.push(e.request.url);
+    void (refuser ? s.garde.send("Fetch.failRequest", { requestId: e.requestId, errorReason: "BlockedByClient" })
+      : s.garde.send("Fetch.continueRequest", { requestId: e.requestId })).catch(() => { /* page fermée ou navigation remplacée */ });
+  });
+  await s.garde.send("Fetch.enable", { patterns: [{ urlPattern: "*", resourceType: "Document", requestStage: "Request" }] });
+}
+
+// ------------------------------------------------------------------ ouverture d'une page qui se relance toute seule
+const DELAIS_PAGE = [12000, 15000, 20000];
+/** Erreur technique du navigateur → phrase pour le graphiste (jamais « page.goto: Timeout… Call log ») */
+export function messageClair(e, adresse = "") {
+  const t = String(e?.message || e).replace(/\u001b?\[\d+m/g, "");
+  if (/ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|CONNECTION|ADDRESS|NETWORK|TIMED_OUT|PROXY)/.test(t)) return `${siteDe(adresse || t.match(/https?:\/\/\S+/)?.[0] || "") || "Le site"} est injoignable : vérifie la connexion internet, puis réessaie.`;
+  if (/Timeout \d+ms exceeded/.test(t)) return "La page a mis trop de temps à répondre : réessaie.";
+  const reseau = t.match(/net::(ERR_\w+)/)?.[1];
+  if (reseau && !/BLOCKED_BY_CLIENT/.test(reseau)) return `${siteDe(adresse) || "Le site"} n'a pas pu s'ouvrir (${reseau}) : réessaie.`;
+  return t.split(/\n\s*Call log|\s+Call log:/)[0].replace(/^[\w.]+: (?=Error|Target|Protocol)/, "").trim();
+}
+/** Trace des pages figées (navigateur\pages_figees.jsonl) : l'adresse sans ses paramètres, jamais de contenu */
+async function noterPageFigee(page, adresse, infos) {
+  const etat = await Promise.race([attendre(3000).then(() => ({ muette: true })), page.evaluate(() => {
+    const vus = new Set(performance.getEntriesByType("resource").map((r) => r.name)), sc = [...document.scripts].filter((x) => x.src);
+    return { page: location.origin + location.pathname, etat: document.readyState, visible: document.visibilityState, taille: innerWidth + "x" + innerHeight,
+      age_ms: Math.round(performance.now()), scripts: sc.length, scripts_manquants: sc.filter((x) => !vus.has(x.src)).length };
+  }).catch((e) => ({ illisible: String(e.message).slice(0, 80) }))]);
+  noterPage({ demande: String(adresse).split(/[?#]/)[0], ...infos, ...etat });
+}
+function noterPage(ligne) {
+  try {
+    const f = path.join(DOSSIER, "pages_figees.jsonl");
+    if (fs.existsSync(f) && fs.statSync(f).size > 200000) fs.renameSync(f, f + ".ancien");
+    fs.appendFileSync(f, JSON.stringify({ t: new Date().toISOString(), ...ligne }) + "\n");
+  } catch { /* facultatif */ }
+}
+/** Coupe le chargement en cours : les fichiers bloqués gardent sinon toutes les connexions au site, et la page rechargée se fige aussi */
+async function arreterChargement(page) {
+  let cdp = null;
+  const couper = async () => { cdp = await page.context().newCDPSession(page); await cdp.send("Page.stopLoading"); };
+  await Promise.race([couper().catch(() => {}), attendre(3000)]);
+  await cdp?.detach().catch(() => {});
+}
+/** Va à une adresse ; une page figée en plein chargement (Jordan, 30/12/2026 : 92 fichiers de FreshProcess jamais arrivés, page blanche,
+ *  45 s d'attente pour rien) est relancée toute seule. `pret` : fonction de la page, vraie quand son contenu est là.
+ *  Seulement pour OUVRIR une page : jamais après une action (un envoi ne doit pas partir deux fois). */
+export async function allerA(page, adresse, { pret = null, delais = DELAIS_PAGE } = {}) {
+  let croisees = 0;
+  for (let i = 0; i < delais.length; i++) {
+    let etape = "chargement";
+    try {
+      await page.goto(adresse, { waitUntil: "domcontentloaded", timeout: delais[i] });
+      if (pret) { etape = "contenu"; await page.waitForFunction(pret, null, { timeout: delais[i] }); }
+      if (i) noterPage({ demande: String(adresse).split(/[?#]/)[0], repartie_a_l_essai: i + 1 });
+      return;
+    } catch (e) {
+      if (!/Timeout \d+ms exceeded/.test(String(e.message))) {
+        if (/ERR_BLOCKED_BY_CLIENT/.test(e.message)) throw e;
+        // la page précédente bougeait encore (page de départ, page d'erreur) : on repart aussitôt, sans compter un essai
+        if (/interrupted by another navigation/.test(e.message) && croisees++ < 3) { await attendre(400); i--; continue; }
+        throw new Error(messageClair(e, adresse));
+      }
+      await noterPageFigee(page, adresse, { essai: i + 1, etape });
+      await arreterChargement(page);
+    }
+  }
+  throw new Error(`${siteDe(adresse) || "Le site"} ne finit pas de s'afficher, même après ${delais.length} essais. Réessaie dans un instant.`);
+}
 export async function brancher(id, adresse, dossierSession, options = {}) {
   const c = compte(id);
   const cle = id + "|" + (dossierSession || "");
@@ -363,7 +437,8 @@ export async function brancher(id, adresse, dossierSession, options = {}) {
   s = { browser, context, page: cible ? await pageDeLaVue(context, cible) : null, cible: cible || null, bloques: [], compte: c };
   // garde-fou « sites du compte » : toute navigation de la page principale hors des sites autorisés est refusée
   // (vue intégrée : sur NOTRE page seulement, les pages des autres dossiers ont leur propre connecteur)
-  await (cible ? s.page : context).route("**/*", (route) => {
+  if (cible) await garderSites(s);
+  else await context.route("**/*", (route) => {   // Chrome de secours : tout le contexte, à cause des nouveaux onglets
     const r = route.request();
     let principale = false;
     try { principale = r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame(); } catch { /* cadre détaché */ }
@@ -529,9 +604,9 @@ async function pageFreshProcess(chemin) {
   if (!c) return { erreur_compte: "Aucun compte FreshProcess dans Réglages > Navigateur : ajoute « Mon FreshProcess » et connecte-toi." };
   const s = await brancher(c.id, undefined, undefined, { discret: true });
   const page = await pageActive(s);
-  await page.goto(new URL(c.depart).origin + chemin, { waitUntil: "domcontentloaded", timeout: 45000 });
   // prêt dès que la page affiche son contenu (ou la connexion) — pas d'attente fixe (Jordan, 16/12/2026 : « un peu long »)
-  await page.waitForFunction(() => /\/login/i.test(location.pathname) || !!document.querySelector("input[name=search], .contact-tasks-section"), null, { timeout: 20000 }).catch(() => {});
+  await allerA(page, new URL(c.depart).origin + chemin,
+    { pret: () => /\/login/i.test(location.pathname) || !!document.querySelector("input[name=search], .contact-tasks-section") });
   if (/\/login/i.test(page.url())) return { c, connexion: true };
   return { c, page };
 }
@@ -709,7 +784,7 @@ async function repererTacheFp(page, origine, ref, tache) {
   if (!/^[\w-]{4,30}$/.test(String(ref || ""))) throw new Error("référence de projet invalide");
   const voulu = normaliserTache(tache);
   if (!voulu) throw new Error("nom de tâche manquant");
-  await page.goto(origine + "/projects", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await allerA(page, origine + "/projects");
   await page.waitForTimeout(1500);
   if (/\/login/i.test(page.url())) return { connexion: true };
   const champ = page.locator("input[name=search]").first();
@@ -979,5 +1054,5 @@ async function principal(args) {
   }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  principal(process.argv.slice(2)).then(() => process.exit(0), (e) => { process.stdout.write(JSON.stringify({ erreur: e.message || String(e) })); process.exit(1); });
+  principal(process.argv.slice(2)).then(() => process.exit(0), (e) => { process.stdout.write(JSON.stringify({ erreur: messageClair(e) })); process.exit(1); });
 }

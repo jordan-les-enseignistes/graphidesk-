@@ -1735,6 +1735,7 @@ export function ChoixFreshProcess({ onFiche }: { onFiche: (f: File[]) => void })
         <div className="flex flex-wrap items-center gap-2 border-t border-[var(--vz-border)] px-4 py-2.5 text-[13px] text-[var(--vz-muted)]">
           <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--vz-ale)]" /> <span className="min-w-0 flex-1">{message.texte}</span>
           {message.compte && <button type="button" onClick={() => void ouvrirCompte(message.compte!).catch((e) => toast.error(String(e)))} className={PETIT_BOUTON}>Se connecter à FreshProcess</button>}
+          {etat === "erreur" && <button type="button" onClick={() => void charger()} className={PETIT_BOUTON}><RotateCcw className="w-3.5 h-3.5" /> Réessayer</button>}
         </div>
       )}
     </div>

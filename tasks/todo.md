@@ -1301,10 +1301,22 @@ Principe : le code LIT et transmet des faits (contenu exact, page, place, taille
 - [x] Banc : vrais fichiers en lecture seule (hors dépôt), QR synthétiques seulement dans le dépôt ; même contenu lu par les deux moteurs ; durée mesurée, fichier lourd compris
 - [x] Essai dans une vraie fenêtre Tauri isolée (politique de sécurité, hors ligne)
 - [x] Règle validée par Jordan le 30/12, publication en 1.18.15
-- [ ] Déployer la consigne de l'Edge Function une fois la 1.18.15 installée sur les postes
+- [x] Consigne de l'Edge Function déployée le 30/12 (verif-fab version 35), accord de Jordan
+- [ ] Premier essai réel de VérifIzy sur une copie d'un dossier avec un mauvais QR code
 - Résultat (30/12) : 149 vrais fichiers relus par les deux outils, un seul écart (un BAT au QR code déformé, lu par DossIzy, « illisible » pour VérifIzy). Tests du connecteur réussis ; BAT de 5 pages environ 10 s, FAB 1 à 3 s, PDF de 75 Mo 6 s. Jamais encore jugé par l'IA : premier essai à faire après déploiement, sur une copie du dossier d'origine.
 - Leçon 1 : le « plantage du décodeur » venait de MON affichage (zone PyMuPDF multipliée deux fois → image de hauteur nulle). Lire le message de l'exception avant d'ajouter une relecture de secours (retirée).
 - Leçon 2 : pdf.js attend l'écran entre deux tranches ; fenêtre masquée = une tranche par seconde. Pour une lecture en tâche de fond : `intent: "print"` + `onContinue` par MessageChannel. Tester fenêtre réduite ET masquée.
 - Leçon 3 : compter les fichiers comparés, pas seulement les écarts (3 fichiers manquaient à la référence, coupée par le délai du banc).
 - Leçon 4 : un « aucun » d'un côté et un « lu » de l'autre n'est pas un écart acceptable. Sur un BAT : QR code de 1,3 mm dans une photo, invisible à 34 pixels par mm, lu dès 45 (morceaux passés de 3600 à 4800 px).
-- [ ] Ordre de mise en service : l'application d'abord, l'Edge Function ensuite (sinon « champ absent » = alerte sur les postes pas à jour).
+- Ordre de mise en service : l'application d'abord, l'Edge Function ensuite (sinon « champ absent » = alerte sur les postes pas à jour).
+
+## Navigateur intégré : page FreshProcess figée (30/12/2026)
+Constat : « page.goto: Timeout 45000ms » sur /tasks. Vue en 1400 x 950 (la taille n'y est pour rien), FreshProcess répond en 0,2 s, mais 92 scripts sur 137 jamais arrivés, page blanche ; un `fetch` du même fichier depuis la page passait en 0,3 s. Cause exacte NON prouvée (blocage jamais reproduit ; pilote tué en plein chargement = la page finit quand même).
+- [x] `allerA` : essais de 12, 15 puis 20 s, chargement coupé (`Page.stopLoading`) entre deux ; seulement pour ouvrir une page, jamais après une action
+- [x] Trace `navigateur\pages_figees.jsonl` (état de la page, scripts manquants, relance réussie ou non), sans contenu ni paramètres d'adresse
+- [x] Garde-fou « sites du compte » : la vue intégrée ne contrôle plus que les pages, plus chaque fichier (chargement environ 3 fois plus rapide)
+- [x] Messages en français + bouton « Réessayer » dans « Mes dossiers FreshProcess »
+- [x] `tests/navigateur_vue.test.mjs` : faux GraphiDesk + navigateur invisible, page figée comme le jour même
+- [ ] Essai par Jordan, puis publication (régénérer la copie embarquée avec `preparer-dossizy.ps1`)
+- Leçon 1 : `essai-vues` lancé 3 fois en boucle a couvert l'écran de Jordan de fenêtres. Essais du navigateur : SANS AFFICHAGE uniquement.
+- Leçon 2 : recharger une page figée ne suffit pas (les fichiers bloqués gardent les connexions) : couper le chargement d'abord. Trouvé par le test, pas par la relecture.
