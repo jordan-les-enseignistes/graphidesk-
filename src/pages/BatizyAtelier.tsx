@@ -30,6 +30,7 @@ import { useHasPermission } from "@/hooks/useHasPermission";
 import { APPUI, BOUTON_PRINCIPAL, BOUTON_SECONDAIRE, CARTE, FIGTREE, LogoBatizy, MONO, NomDossizy, SORA, useThemeBatizy } from "@/components/batizy/theme";
 import { PanneauStatistiques } from "@/components/batizy/Statistiques";
 import { FenetreCompte, FenetreOutils, PanneauReglages, type OngletReglages } from "@/components/batizy/Reglages";
+import { dossierDe, dossierLivrable } from "@/lib/batizy/dossierLivrable";
 import { PanneauNavigateur, PastilleNavigateur, useNavigateurIntegre } from "@/components/batizy/PanneauNavigateur";
 import { ficheProjetFp, fpProjet, fpTaches, ouvrirCompte, piecesCollecteFp, type TacheFp } from "@/lib/batizy/navigateur";
 import { etatCompte } from "@/lib/batizy/compte";
@@ -170,9 +171,6 @@ function ImageLocale({ chemin, className }: { chemin: string; className?: string
   return <img src={src} alt={chemin.split(/[\\/]/).pop()} className={className} draggable={false} />;
 }
 
-/** Dossier qui contient un fichier (« Consulter le dossier ») */
-const dossierDe = (chemin: string) => chemin.replace(/[\\/][^\\/]*$/, "");
-
 const AvatarClaude = () => (
   <span className="grid place-items-center w-8 h-8 shrink-0 rounded-full bg-[var(--vz-accent)] text-white" aria-hidden><Sparkles className="w-4 h-4" /></span>
 );
@@ -284,8 +282,10 @@ interface PiloteVerif {
   enAttenteDossizy: boolean;
 }
 
-function CarteLivrable({ etape, mails, envoi, attente, onValider, onCorriger, onZoom, vz, verif, onCorrectionsVerif, onMailEnvoye }: {
+function CarteLivrable({ etape, dossier, mails, envoi, attente, onValider, onCorriger, onZoom, vz, verif, onCorrectionsVerif, onMailEnvoye }: {
   etape: EtapeSession; mails?: TexteMail[]; envoi: boolean; vz?: PiloteVerif;
+  /** « Consulter le dossier » : le serveur si cette version y est rangée, sinon le dossier de travail */
+  dossier: { chemin: string; serveur: boolean } | null;
   /** nouveau texte ajouté APRÈS l'envoi validé (réponse, question reposée…) : « Message envoyé » le remet en attente du client */
   onMailEnvoye?: () => Promise<unknown>;
   /** fichiers de FAB : où en est la vérification VérifIzy du dossier (on vérifie AVANT de valider, Jordan 30/11/2026) */
@@ -325,10 +325,10 @@ function CarteLivrable({ etape, mails, envoi, attente, onValider, onCorriger, on
               <FileText className="w-3.5 h-3.5" /> {f.libelle ?? f.chemin.split(/[\\/]/).pop()}
             </button>
           ))}
-          <button type="button" title={dossierDe(etape.fichiers[0].chemin)} onClick={() => void invoke("batizy_ouvrir", { chemin: dossierDe(etape.fichiers[0].chemin) })}
+          {dossier && <button type="button" title={dossier.chemin} onClick={() => void invoke("batizy_ouvrir", { chemin: dossier.chemin })}
             className={`${APPUI} inline-flex items-center gap-1.5 rounded-lg border border-[var(--vz-border)] px-2.5 py-1.5 text-[13px] hover:text-[var(--vz-accent-hi)] hover:border-[var(--vz-accent-hi)]`}>
-            <FolderOpen className="w-3.5 h-3.5" /> Consulter le dossier
-          </button>
+            <FolderOpen className="w-3.5 h-3.5" /> Consulter le dossier <span className="text-[var(--vz-muted)]">({dossier.serveur ? "serveur" : "provisoire"})</span>
+          </button>}
         </div>
       )}
       {attente && etape.statut !== "valide" && (
@@ -945,7 +945,7 @@ function Conversation({ id, onEtat, onLivrables, archive, attente, resume, onArc
           );
           if (x.k === "livrable") return (
             <Bulle key={`l${x.etape.id}`} de="claude" t={x.t} entete={entete}>
-              <CarteLivrable etape={x.etape} mails={x.mails} envoi={envoi} attente={enAttente.get(x.etape.id)} vz={vz} verif={verif} onZoom={(liste, n) => setZoom({ liste, i: n })}
+              <CarteLivrable etape={x.etape} dossier={dossierLivrable(x.etape, s, etat.demande, archive)} mails={x.mails} envoi={envoi} attente={enAttente.get(x.etape.id)} vz={vz} verif={verif} onZoom={(liste, n) => setZoom({ liste, i: n })}
                 onMailEnvoye={x.etape.id === "mails" && !attente && !archive && !actif && !!x.mails?.length && x.mails[x.mails.length - 1].t > envoiValide
                   ? () => mettreEnAttenteClient(id, moi, queryClient, etat.demande.dossier.nom).then(() => onArchive()) : undefined}
                 onCorrectionsVerif={verif ? () => preparerCorrection(texteCorrectionsVerif(verif)) : undefined}

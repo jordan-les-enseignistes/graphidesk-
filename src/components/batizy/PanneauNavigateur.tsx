@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowLeft, ArrowRight, Columns2, Globe, KeyRound, Maximize2, Minimize2, RotateCw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Columns2, Globe, GripVertical, KeyRound, Maximize2, Minimize2, RotateCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { listerMesIdentifiants, lireMonMotDePasse, lireMotDePasse } from "@/lib/sitesInternet";
@@ -245,15 +245,46 @@ export function PanneauNavigateur({ vues, toutes, actif, setActif, disposition, 
   );
 }
 
-/** Disposition « réduit » : une pastille ; DossIzy continue de travailler dans le site, hors de l'écran */
+const CLE_PASTILLE = "dossizy_navigateur_pastille";
+const COIN = { x: 1, y: 1 };   // bas droite
+const lirePastille = () => {
+  try { const p = JSON.parse(localStorage.getItem(CLE_PASTILLE) || ""); return [p.x, p.y].every((n) => typeof n === "number" && n >= 0 && n <= 1) ? { x: p.x as number, y: p.y as number } : COIN; } catch { return COIN; }
+};
+/** Disposition « réduit » : une pastille ; DossIzy continue de travailler dans le site, hors de l'écran.
+ *  Elle se déplace à la souris (Jordan, 30/12/2026 : elle cachait des boutons sur certains écrans). Sa place est gardée en PROPORTION
+ *  de la page (0 = gauche / haut, 1 = droite / bas) : elle reste entière à l'écran quelle que soit la taille de la fenêtre. */
 export function PastilleNavigateur({ vues, setDisposition }: { vues: VueNavigateur[]; setDisposition: (d: Disposition) => void }) {
+  const [place, setPlace] = useState(lirePastille);
+  const [glisse, setGlisse] = useState(false);
+  const prise = useRef<{ x: number; y: number; libreX: number; libreY: number; de: { x: number; y: number } } | null>(null);
   if (!vues.length) return null;
+  const poser = (p: { x: number; y: number }) => {
+    const n = { x: Math.min(1, Math.max(0, p.x)), y: Math.min(1, Math.max(0, p.y)) };
+    setPlace(n);
+    try { localStorage.setItem(CLE_PASTILLE, JSON.stringify(n)); } catch { /* facultatif */ }
+  };
+  const lacher = () => { prise.current = null; setGlisse(false); };
   return (
-    <div data-navigateur className="absolute bottom-4 right-4 z-30 flex items-center gap-2 rounded-xl border-2 border-[var(--vz-accent-hi)] bg-[var(--vz-surface)] px-3 py-2 shadow-lg">
-      <Globe className="w-4 h-4 text-[var(--vz-accent-hi)]" />
-      <span className="text-[13px]"><strong>Navigateur</strong> · {vues.map((v) => v.nom).join(", ")}</span>
-      <button type="button" onClick={() => setDisposition("scinde")} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[30px] px-2.5 text-[12.5px]`}><Columns2 className="w-4 h-4" /> Afficher</button>
-      <button type="button" onClick={() => setDisposition("plein")} className={`${APPUI} ${BOUTON_SECONDAIRE} min-h-[30px] px-2 text-[12.5px]`} title="Plein écran"><Maximize2 className="w-4 h-4" /></button>
+    <div data-navigateur data-pastille title="Tirer pour déplacer · double-clic : en bas à droite"
+      style={{ left: `calc(16px + (100% - 32px) * ${place.x})`, top: `calc(16px + (100% - 32px) * ${place.y})`, transform: `translate(${-place.x * 100}%, ${-place.y * 100}%)` }}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+        const parent = e.currentTarget.offsetParent, moi = e.currentTarget.getBoundingClientRect();
+        if (!parent) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        prise.current = { x: e.clientX, y: e.clientY, libreX: Math.max(1, parent.clientWidth - 32 - moi.width), libreY: Math.max(1, parent.clientHeight - 32 - moi.height), de: place };
+        setGlisse(true);
+      }}
+      onPointerMove={(e) => { const p = prise.current; if (p) poser({ x: p.de.x + (e.clientX - p.x) / p.libreX, y: p.de.y + (e.clientY - p.y) / p.libreY }); }}
+      onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={lacher}
+      onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest("button")) poser(COIN); }}
+      className={`absolute z-30 flex w-max max-w-[calc(100%-32px)] select-none touch-none items-center gap-2 rounded-xl border-2 border-[var(--vz-accent-hi)] bg-[var(--vz-surface)] py-2 pl-1.5 pr-3 shadow-lg ${glisse ? "cursor-grabbing" : "cursor-grab"}`}>
+      <GripVertical className="w-4 h-4 shrink-0 text-[var(--vz-muted)]" />
+      <Globe className="w-4 h-4 shrink-0 text-[var(--vz-accent-hi)]" />
+      <span className="min-w-0 truncate text-[13px]"><strong>Navigateur</strong> · {vues.map((v) => v.nom).join(", ")}</span>
+      <button type="button" onClick={() => setDisposition("scinde")} className={`${APPUI} ${BOUTON_SECONDAIRE} shrink-0 min-h-[30px] px-2.5 text-[12.5px]`}><Columns2 className="w-4 h-4" /> Afficher</button>
+      <button type="button" onClick={() => setDisposition("plein")} className={`${APPUI} ${BOUTON_SECONDAIRE} shrink-0 min-h-[30px] px-2 text-[12.5px]`} title="Plein écran"><Maximize2 className="w-4 h-4" /></button>
     </div>
   );
 }

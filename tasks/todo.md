@@ -1317,6 +1317,19 @@ Constat : « page.goto: Timeout 45000ms » sur /tasks. Vue en 1400 x 950 (la tai
 - [x] Garde-fou « sites du compte » : la vue intégrée ne contrôle plus que les pages, plus chaque fichier (chargement environ 3 fois plus rapide)
 - [x] Messages en français + bouton « Réessayer » dans « Mes dossiers FreshProcess »
 - [x] `tests/navigateur_vue.test.mjs` : faux GraphiDesk + navigateur invisible, page figée comme le jour même
-- [ ] Essai par Jordan, puis publication (régénérer la copie embarquée avec `preparer-dossizy.ps1`)
+- [x] Publié en 1.18.16 le 30/12 (accord de Jordan)
+- [ ] Usage réel par Jordan ; si une page se fige encore, lire `pages_figees.jsonl` pour trouver la cause
 - Leçon 1 : `essai-vues` lancé 3 fois en boucle a couvert l'écran de Jordan de fenêtres. Essais du navigateur : SANS AFFICHAGE uniquement.
 - Leçon 2 : recharger une page figée ne suffit pas (les fichiers bloqués gardent les connexions) : couper le chargement d'abord. Trouvé par le test, pas par la relecture.
+
+## Bulle du navigateur réduit : déplaçable (Jordan, 30/12/2026)
+Sur certains écrans, la bulle en bas à droite cachait des boutons.
+- [x] Se tire à la souris, place gardée en proportion de la page (toujours entière à l'écran), double-clic = coin d'origine
+- [x] Essai sans affichage : 560 à 1920 px de large, place gardée après relance, boutons « Afficher » et « Plein écran » intacts
+- [x] Publication en 1.18.17 le 30/12 (accord de Jordan)
+
+## « Consulter le dossier » : serveur ou provisoire (accord de Jordan, 30/12/2026)
+Le bouton ouvrait toujours le dossier où le livrable a été créé, même une fois rangé.
+- [x] `src/lib/batizy/dossierLivrable.ts` : serveur si livrable et rangement validés et livrable pas plus récent que le rangement (ou dossier archivé), sinon provisoire ; « (serveur) » ou « (provisoire) » sur le bouton
+- [x] Vérifié sur les 27 vrais dossiers (136 livrables, aucun chemin serveur introuvable) et les cas de correction ; carte affichée sans fenêtre
+- [x] Publication en 1.18.17 le 30/12 (accord de Jordan)
