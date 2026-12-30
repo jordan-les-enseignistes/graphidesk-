@@ -1291,3 +1291,20 @@ Un compte = un seul jeu de connexions et un seul port ; chaque dossier a SA vue 
 - [x] Réglage « Photoshop » dans les deux fenêtres « Générer le PSD » (Mesure photo, Maquette VT) : Parcourir, saisie, Automatique
 - [x] Tests Rust, tsc, aperçu du réglage (automatique, choisi, introuvable, choix désinstallé)
 - [x] Vrai PSD ouvert depuis la Bêta (2026 demandé, 2027 lancé), publication avec la 1.18.14
+
+## Lecture des QR codes par VérifIzy et DossIzy (30/12/2026, accord de Jordan)
+Principe : le code LIT et transmet des faits (contenu exact, page, place, taille), l'IA juge, seul Jordan valide les règles. Aucune table client/adresse, aucune requête vers l'adresse lue.
+- [x] `src/lib/verifFab/qr.ts` : décodage (zxing-wasm embarqué, jamais téléchargé), quatre états toujours écrits : lu / aucun / illisible / non_recherche
+- [x] VérifIzy : `qrCodes` ajouté d'office au résultat d'`analyser_pdf` ; `voir_page` et `voir_image` décodent aussi ce qu'ils montrent
+- [x] Inventaire : un fichier de QR fourni par le client est coché d'office (sinon seule la cohérence interne est vérifiée)
+- [x] DossIzy : `qr.mjs` (même `qr.ts` que VérifIzy, pages affichées par `outils/rendu_zones.py`) branché dans `batizy_pdf` et `batizy_verifier_pdf`, copie embarquée régénérée
+- [x] Banc : vrais fichiers en lecture seule (hors dépôt), QR synthétiques seulement dans le dépôt ; même contenu lu par les deux moteurs ; durée mesurée, fichier lourd compris
+- [x] Essai dans une vraie fenêtre Tauri isolée (politique de sécurité, hors ligne)
+- [x] Règle validée par Jordan le 30/12, publication en 1.18.15
+- [ ] Déployer la consigne de l'Edge Function une fois la 1.18.15 installée sur les postes
+- Résultat (30/12) : 149 vrais fichiers relus par les deux outils, un seul écart (un BAT au QR code déformé, lu par DossIzy, « illisible » pour VérifIzy). Tests du connecteur réussis ; BAT de 5 pages environ 10 s, FAB 1 à 3 s, PDF de 75 Mo 6 s. Jamais encore jugé par l'IA : premier essai à faire après déploiement, sur une copie du dossier d'origine.
+- Leçon 1 : le « plantage du décodeur » venait de MON affichage (zone PyMuPDF multipliée deux fois → image de hauteur nulle). Lire le message de l'exception avant d'ajouter une relecture de secours (retirée).
+- Leçon 2 : pdf.js attend l'écran entre deux tranches ; fenêtre masquée = une tranche par seconde. Pour une lecture en tâche de fond : `intent: "print"` + `onContinue` par MessageChannel. Tester fenêtre réduite ET masquée.
+- Leçon 3 : compter les fichiers comparés, pas seulement les écarts (3 fichiers manquaient à la référence, coupée par le délai du banc).
+- Leçon 4 : un « aucun » d'un côté et un « lu » de l'autre n'est pas un écart acceptable. Sur un BAT : QR code de 1,3 mm dans une photo, invisible à 34 pixels par mm, lu dès 45 (morceaux passés de 3600 à 4800 px).
+- [ ] Ordre de mise en service : l'application d'abord, l'Edge Function ensuite (sinon « champ absent » = alerte sur les postes pas à jour).

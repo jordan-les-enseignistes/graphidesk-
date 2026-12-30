@@ -10,6 +10,8 @@ import workerPdf from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { analyserPdf, estPdf } from "./analysePdf";
 import { comparerTrames } from "./comparaison";
 import { lireMail } from "./mail";
+import { chercherQr, type Pixels, type RechercheQr, type ZoneQr } from "./qr";
+import { decoderQr } from "./qrDecodeur";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerPdf;
 
@@ -163,33 +165,132 @@ async function rendrePage(source: SourcePdf, numero: number, zone?: ZonePct): Pr
 }
 
 async function rendreCanvas(source: SourcePdf, numero: number, zone: ZonePct | undefined, coteMax: number): Promise<HTMLCanvasElement> {
-  const doc = await pdfjs.getDocument(source.plages ? source.plages() : { data: source.octets, isEvalSupported: false }).promise;
+  const doc = await ouvrirPdf(source);
   try {
     if (numero < 1 || numero > doc.numPages) throw new Error(`Page ${numero} inexistante (${doc.numPages} pages)`);
-    const page = await doc.getPage(numero);
-    const vue1 = page.getViewport({ scale: 1 });
-    // zone en % de la page → on agrandit pour que la zone seule remplisse l'image
-    const z = zone
-      ? {
-          x: (Math.max(0, zone.gauche) / 100) * vue1.width,
-          y: (Math.max(0, zone.haut) / 100) * vue1.height,
-          w: (Math.min(100, zone.largeur) / 100) * vue1.width,
-          h: (Math.min(100, zone.hauteur) / 100) * vue1.height,
-        }
-      : { x: 0, y: 0, w: vue1.width, h: vue1.height };
-    const echelle = Math.min(coteMax / Math.max(z.w, z.h), 8);
-    const vue = page.getViewport({ scale: echelle, offsetX: -z.x * echelle, offsetY: -z.y * echelle });
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(z.w * echelle));
-    canvas.height = Math.max(1, Math.round(z.h * echelle));
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport: vue, canvas }).promise;
-    return canvas;
+    return await rendreZone(await doc.getPage(numero), zone, coteMax);
   } finally {
     await doc.destroy();
   }
+}
+
+const ouvrirPdf = (source: SourcePdf) =>
+  pdfjs.getDocument(source.plages ? source.plages() : { data: source.octets.slice(), isEvalSupported: false }).promise;
+
+/** Rend la main entre deux tranches d'affichage, sans dépendre de l'écran ni des minuteries (ralenties, fenêtre masquée) */
+function souffler(suite: () => void) {
+  const canal = new MessageChannel();
+  canal.port1.onmessage = () => { canal.port1.close(); suite(); };
+  canal.port2.postMessage(0);
+}
+
+/**
+ * `impression` : page telle qu'elle s'imprime. pdf.js avance alors sans attendre l'écran ; sinon, GraphiDesk
+ * réduit ou masqué, il n'affiche plus qu'une tranche par seconde (mesuré le 30/12/2026 : BAT de 7 s → plus d'une minute).
+ */
+async function rendreZone(page: pdfjs.PDFPageProxy, zone: ZonePct | undefined, coteMax: number, echelleMax = 8, impression = false): Promise<HTMLCanvasElement> {
+  const vue1 = page.getViewport({ scale: 1 });
+  // zone en % de la page → on agrandit pour que la zone seule remplisse l'image
+  const z = zone
+    ? {
+        x: (Math.max(0, zone.gauche) / 100) * vue1.width,
+        y: (Math.max(0, zone.haut) / 100) * vue1.height,
+        w: (Math.min(100, zone.largeur) / 100) * vue1.width,
+        h: (Math.min(100, zone.hauteur) / 100) * vue1.height,
+      }
+    : { x: 0, y: 0, w: vue1.width, h: vue1.height };
+  const echelle = Math.min(coteMax / Math.max(z.w, z.h), echelleMax);
+  const vue = page.getViewport({ scale: echelle, offsetX: -z.x * echelle, offsetY: -z.y * echelle });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(z.w * echelle));
+  canvas.height = Math.max(1, Math.round(z.h * echelle));
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const rendu = page.render({ canvasContext: ctx, viewport: vue, canvas, ...(impression ? { intent: "print" } : {}) });
+  if (impression) rendu.onContinue = souffler;
+  await rendu.promise;
+  return canvas;
+}
+
+/* ---------------------------------------------------------------- QR codes */
+
+/** agrandissement permis pour un QR code (8 suffit à l'œil, pas à un code de 1 mm) */
+const ECHELLE_QR = 200;
+// un BAT chargé ou un gros fichier ne doit pas allonger la vérification sans fin
+const DELAI_QR = 60 * 1000;
+
+function pixelsDe(canvas: HTMLCanvasElement): Pixels {
+  const d = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  return { largeur: canvas.width, hauteur: canvas.height, donnees: d.data };
+}
+
+const PAS_CHERCHE = (raison: string): RechercheQr => ({ etat: "non_recherche", note: `QR codes NON recherchés (${raison}) : ne pas conclure qu'il n'y en a pas.` });
+
+/** QR codes de chaque page, dans l'ordre. N'échoue jamais : une page non lue le dit. */
+export async function qrDuPdf(source: SourcePdf, zone?: ZoneQr, page?: number): Promise<RechercheQr[]> {
+  const r: RechercheQr[] = [];
+  const fin = Date.now() + DELAI_QR;
+  let doc: pdfjs.PDFDocumentProxy | null = null;
+  try {
+    doc = await ouvrirPdf(source);
+    const nb = Math.min(doc.numPages, 30);
+    for (let i = page ?? 1; i <= (page ?? nb); i++) {
+      if (Date.now() > fin) { r.push(PAS_CHERCHE("fichier trop long à afficher")); continue; }
+      try {
+        const p = await doc.getPage(i);
+        const v = p.getViewport({ scale: 25.4 / 72 });
+        const cherche = chercherQr(async (z, cote) => {
+          const c = await rendreZone(p, z, cote, ECHELLE_QR, true);
+          const px = pixelsDe(c);
+          c.width = c.height = 0; // mémoire rendue tout de suite
+          return px;
+        }, decoderQr, { largeur: v.width, hauteur: v.height }, zone);
+        let minuterie: ReturnType<typeof setTimeout> | undefined;
+        r.push(await Promise.race([
+          cherche,
+          new Promise<RechercheQr>((ok) => { minuterie = setTimeout(() => ok(PAS_CHERCHE("page trop longue à afficher")), Math.max(1000, fin - Date.now())); }),
+        ]).finally(() => clearTimeout(minuterie)));
+        cherche.catch(() => { /* abandonnée au délai */ });
+        p.cleanup();
+      } catch (e) {
+        r.push(PAS_CHERCHE((e as Error)?.message ?? "page illisible"));
+      }
+    }
+  } catch (e) {
+    if (!r.length) r.push(PAS_CHERCHE((e as Error)?.message ?? "fichier illisible"));
+  } finally {
+    await doc?.destroy().catch(() => { /* déjà fermé */ });
+  }
+  return r;
+}
+
+/** QR codes d'une photo ou d'un visuel (jpg, png) ; sans taille : l'image n'a pas d'échelle */
+async function qrDeImage(octets: Uint8Array, type: string): Promise<RechercheQr> {
+  try {
+    const img = await chargerImage(octets, type);
+    const r = await chercherQr(async (z, cote) => {
+      const w = (z.largeur / 100) * img.naturalWidth, h = (z.hauteur / 100) * img.naturalHeight;
+      const k = Math.min(cote / Math.max(w, h), 8);
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(w * k));
+      c.height = Math.max(1, Math.round(h * k));
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, (z.gauche / 100) * img.naturalWidth, (z.haut / 100) * img.naturalHeight, w, h, 0, 0, c.width, c.height);
+      return pixelsDe(c);
+    }, decoderQr, { largeur: img.naturalWidth, hauteur: img.naturalHeight });
+    r.codes?.forEach((q) => { delete q.coteMm; });
+    return r;
+  } catch (e) {
+    return PAS_CHERCHE((e as Error)?.message ?? "image illisible");
+  }
+}
+
+/** Ce qu'on ajoute sous une image montrée à l'IA ; rien s'il n'y a pas de QR code */
+function texteQr(r: RechercheQr | undefined): ContenuResultat[] {
+  return !r || r.etat === "aucun" ? [] : texte(`QR codes décodés par le logiciel (contenu exact) : ${JSON.stringify(r)}`);
 }
 
 async function chargerImage(octets: Uint8Array, type: string): Promise<HTMLImageElement> {
@@ -301,6 +402,8 @@ export async function executerOutil(
         if (!source)
           return { contenu: texte(`${chemin} n'est pas lisible comme PDF (fichier .ai enregistré sans compatibilité PDF, ou autre format).`), erreur: true };
         const r = await avecDelai(analyserPdf(pdfjs, source.octets, source.plages?.()), source);
+        const qr = await qrDuPdf(source);
+        r.detail.forEach((d, i) => { d.qrCodes = qr[i] ?? PAS_CHERCHE("page non affichée"); });
         return { contenu: texte(JSON.stringify(r)), erreur: false };
       }
       case "voir_page": {
@@ -309,7 +412,9 @@ export async function executerOutil(
         if (!source) return { contenu: texte(`${chemin} n'est pas lisible comme PDF.`), erreur: true };
         const zone = entree.zone as { gauche: number; haut: number; largeur: number; hauteur: number } | undefined;
         const jpeg = await rendrePage(source, Number(entree.page ?? 1), zone);
-        return { contenu: [image(jpeg)], erreur: false };
+        // page entière : ses QR codes sont déjà dans analyser_pdf ; zone agrandie : on y regarde de plus près
+        const [qr] = zone ? await qrDuPdf(source, zone, Number(entree.page ?? 1)) : [];
+        return { contenu: [image(jpeg), ...texteQr(qr)], erreur: false };
       }
       case "comparer_visuels": {
         // A = référence (BAT, maquette), B = fichier de FAB
@@ -356,7 +461,8 @@ export async function executerOutil(
         if (!["jpg", "jpeg", "png", "webp", "gif", "bmp"].includes(ext))
           return { contenu: texte(`${chemin} n'est pas une image lisible (jpg, png…).`), erreur: true };
         const octets = await lireOctets(dossier, chemin);
-        return { contenu: [image(await reduireImage(octets, ext === "png" ? "image/png" : "image/jpeg"))], erreur: false };
+        const type = typeImage(ext);
+        return { contenu: [image(await reduireImage(octets, type)), ...texteQr(await qrDeImage(octets, type))], erreur: false };
       }
       case "lire_mail": {
         const chemin = String(entree.chemin ?? "");

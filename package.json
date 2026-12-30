@@ -1,6 +1,6 @@
 {
   "name": "graphidesk",
-  "version": "1.18.14",
+  "version": "1.18.15",
   "description": "Application de suivi des dossiers graphistes - Les Enseignistes",
   "type": "module",
   "scripts": {
@@ -49,7 +49,8 @@
     "xlsx": "^0.18.5",
     "zod": "^4.2.1",
     "zundo": "^2.3.0",
-    "zustand": "^5.0.9"
+    "zustand": "^5.0.9",
+    "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.18",

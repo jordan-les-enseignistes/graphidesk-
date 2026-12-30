@@ -14,6 +14,7 @@
  */
 import { PDFDocument, PDFName, PDFArray, PDFRawStream, PDFDict, PDFRef, decodePDFRawStream } from "pdf-lib";
 import type * as PdfJs from "pdfjs-dist";
+import type { RechercheQr } from "./qr";
 
 const MM = 25.4 / 72;
 const arrondi = (v: number) => Math.round(v * 10) / 10;
@@ -63,6 +64,8 @@ export interface AnalysePage {
   decoupesSimples?: DecoupeSimple[];
   /** contours de découpe en lignes droites (gabarit de caisson, pieds, languettes, potence) : leurs sommets */
   contoursPolygonaux?: ContourPolygonal[];
+  /** QR codes décodés sur la page telle qu'elle s'imprime (ajoutés par outils.ts : il faut un rendu) */
+  qrCodes?: RechercheQr;
 }
 
 export interface DecoupeSimple {

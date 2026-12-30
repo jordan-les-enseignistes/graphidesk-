@@ -35,6 +35,8 @@ if (Test-Path $cible) { Remove-Item $cible -Recurse -Force }
 $con = Join-Path $cible "connecteur"
 Copier-Filtre (Join-Path $depot "tools\batizy-mcp") $con @("node_modules", "tests", "__pycache__", ".git")
 Copier-Filtre (Join-Path $depot "src-tauri\assets\batizy") (Join-Path $con "assets-batizy") @()
+# lecture des QR codes : le connecteur utilise le même module que VérifIzy (cf. qr.mjs)
+Copy-Item -LiteralPath (Join-Path $depot "src\lib\verifFab\qr.ts") -Destination (Join-Path $con "qr.ts") -Force
 $vc = Ecrire-Version $con
 
 # simulateur (autre projet : instantané au moment de la construction)

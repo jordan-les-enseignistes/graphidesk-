@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import * as S from "./session.mjs";
 import { enregistrerStreetView } from "./streetview.mjs";
 import { enregistrerNavigateur } from "./navigateur.mjs";
+import { lireQrPdf } from "./qr.mjs";
 
 import * as VM from "./vm.mjs";
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -480,9 +481,16 @@ function controleStructure(pdf) {
   return { taille: (b.length / 1e6).toFixed(2) + " Mo", entete: tete.trim(), problemes: pb };
 }
 
+/** QR codes décodés, pages concernées seulement ; toujours une phrase, pour ne pas confondre « aucun » et « pas lu » */
+async function resumeQr(pdf) {
+  const r = await lireQrPdf(PYTHON, pdf);
+  const utiles = r.filter((q) => q.etat !== "aucun");
+  return utiles.length ? utiles : "aucun QR code décodé ; si tu en vois un à l'image, il est illisible (contenu inconnu, pas conforme)";
+}
+
 serveur.registerTool("batizy_pdf", {
   title: "Exporter un PDF",
-  description: "Exporte un .indd en PDF HD (préréglage [Qualité supérieure] sans balisage, liens modifiés mis à jour avant l'export) puis contrôle la structure et renvoie la planche de toutes les pages en image. Si le PDF existe, l'ancien est renommé (_ancien_<date>), jamais écrasé.",
+  description: "Exporte un .indd en PDF HD (préréglage [Qualité supérieure] sans balisage, liens modifiés mis à jour avant l'export) puis contrôle la structure, décode les QR codes (contenu exact) et renvoie la planche de toutes les pages en image. Si le PDF existe, l'ancien est renommé (_ancien_<date>), jamais écrasé.",
   inputSchema: { id: z.string(), indd: z.string(), pdf: z.string().optional() },
 }, (a) => proteger(async () => {
   const pdf = a.pdf || a.indd.replace(/\.indd$/i, ".pdf");
@@ -491,18 +499,18 @@ serveur.registerTool("batizy_pdf", {
   const r = await psAdobe(a.id, path.join(ASSETS, "pdf.ps1"), ["-Indd", a.indd, "-Pdf", pdf], 900000);
   if (!fs.existsSync(pdf)) throw new Error("export raté : " + r.stdout + r.stderr.slice(-600));
   const planche = path.join(S.dossierApercus(a.id), path.basename(pdf, ".pdf") + "_planche.png");
-  const p = await py("planche.py", [pdf, planche, "3", "40"]);
-  return repondre(texte({ pdf, ...controleStructure(pdf), pages: p.stdout.trim(), planche }), fs.existsSync(planche) ? image(planche) : texte("planche impossible : " + p.stderr.slice(-300)));
+  const [p, qrCodes] = await Promise.all([py("planche.py", [pdf, planche, "3", "40"]), resumeQr(pdf)]);
+  return repondre(texte({ pdf, ...controleStructure(pdf), pages: p.stdout.trim(), qrCodes, planche }), fs.existsSync(planche) ? image(planche) : texte("planche impossible : " + p.stderr.slice(-300)));
 }));
 
 serveur.registerTool("batizy_verifier_pdf", {
   title: "Vérifier un PDF",
-  description: "Contrôle un PDF existant (structure : balisage, flux d'objets) et renvoie la planche de toutes ses pages en image.",
+  description: "Contrôle un PDF existant (structure : balisage, flux d'objets ; QR codes décodés : contenu exact, page, taille) et renvoie la planche de toutes ses pages en image.",
   inputSchema: { id: z.string(), pdf: z.string() },
 }, (a) => proteger(async () => {
   const planche = path.join(S.dossierApercus(a.id), path.basename(a.pdf, ".pdf") + "_planche.png");
-  const p = await py("planche.py", [a.pdf, planche, "3", "40"]);
-  return repondre(texte({ ...controleStructure(a.pdf), pages: p.stdout.trim(), planche }), fs.existsSync(planche) ? image(planche) : texte(p.stderr.slice(-300)));
+  const [p, qrCodes] = await Promise.all([py("planche.py", [a.pdf, planche, "3", "40"]), resumeQr(a.pdf)]);
+  return repondre(texte({ ...controleStructure(a.pdf), pages: p.stdout.trim(), qrCodes, planche }), fs.existsSync(planche) ? image(planche) : texte(p.stderr.slice(-300)));
 }));
 
 serveur.registerTool("batizy_liens", {

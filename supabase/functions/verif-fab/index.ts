@@ -64,9 +64,16 @@ Il peut aussi contenir un CONTEXTE donné par le graphiste : le brief du commerc
       • bords perdus selon le type de pose ;
       • couleurs : CMJN et tons directs attendus, surimpression selon les règles ;
       • textes vectorisés (aucun texte lu dans une FAB = vectorisé) ; images incorporées et résolution à l'échelle 1:1 ;
+      • QR code : voir l'étape f bis ;
       • nom du fichier décodé (matière, finition, options, quantité, nom du dossier, numéro) et confronté au BAT ;
       • date de modification : bien plus ancienne que la commande → fichier repris d'un ancien dossier, à vérifier de près ; s'il est conforme au BAT et à la maquette, rien à signaler.
    f. Pièce par pièce : un élément du BAT est souvent fait de plusieurs pièces (caisson : face, tranche, adhésif, ajourage ; lettres : faces, chants ; panneau : support, adhésif). Pour chaque pièce à imprimer, découper ou commander, trouve son fichier ; s'il n'y en a pas, demande si elle est sous-traitée ou faite sans fichier.
+   f bis. QR CODES : ne les lis JAMAIS à l'œil, deux QR codes différents se ressemblent. analyser_pdf les décode sur chaque page (detail[].qrCodes : contenu exact, anomalie, côté en mm), voir_page avec une zone et voir_image aussi.
+      • Le même contenu doit se retrouver dans le QR code fourni (client, commercial), la maquette, les pages du BAT à relire (sans déformation, détails, zooms) et la FAB. Contenu différent, ou « anomalie » signalée (adresse mal encodée) → ERREUR : cite les deux contenus et les fichiers.
+      • Sur une mise en situation (photo de la façade, visuel d'ambiance) : un mauvais QR code n'est qu'une REMARQUE.
+      • L'adresse doit désigner ce client ou cette agence. Un nom proche ou un autre nom de ville peut être voulu (agence qui couvre plusieurs villes) → QUESTION, jamais une erreur sur ce seul motif ; un lien court ou neutre dont on ne voit pas la destination → QUESTION : « a-t-il été scanné ? ».
+      • « illisible » ou « non_recherche », champ absent, ou QR code visible sans contenu décodé : contenu INCONNU, jamais « conforme ». Dans la FAB → ALERTE : à scanner au téléphone avant de lancer. Dans un BAT, trop petit pour être lu → REMARQUE.
+      • Aucun QR code fourni pour comparer : dis-le, et compare quand même maquette, BAT et FAB.
    g. Rangement : un seul BAT en évidence, sous-dossiers attendus, fichiers provisoires ou d'archive à part.
    h. AVANT de conclure, repasse la liste de l'étape e pour chaque fichier de FAB : un point non contrôlé est un oubli, pas un « conforme ».
    - Ce que tu lis sur une IMAGE (capture, rendu, photo, page vue avec voir_page) : regarde en zone agrandie avant de conclure. Une couleur ou un coloris se confirme avec les valeurs mesurées (analyser_pdf), jamais à l'œil sur une capture ; si tu ne peux pas le confirmer, c'est une question, pas une alerte.
@@ -99,7 +106,7 @@ const OUTILS = [
   },
   {
     name: "analyser_pdf",
-    description: "Mesure un PDF du dossier (ou un .ai enregistré avec compatibilité PDF) : boîtes de page (Media/Trim/Bleed/Art en mm), emprise réelle des tracés et par couleur (mm, origine en haut à gauche), épaisseur des contours par couleur (epaisseursPt, en points), valeurs CMJN écrites pour les tracés vectoriels (cmjn : ne dit rien des images), tons directs (CutContour…), calques, images avec leur résolution effective et leur espace de couleur (images[].couleurs : CMJN, RVB, niveaux de gris… c'est LUI qui dit si une image est en RVB), texte de chaque page, trous et petites découpes simples avec leurs centres (decoupesSimples : perçages, passages de potence) et sommets des contours de découpe en lignes droites (contoursPolygonaux : gabarit de caisson, pieds, languettes) — pour comparer deux pièces qui s'emboîtent. Ne fait aucune image : utiliser voir_page pour regarder.",
+    description: "Mesure un PDF du dossier (ou un .ai enregistré avec compatibilité PDF) : boîtes de page (Media/Trim/Bleed/Art en mm), emprise réelle des tracés et par couleur (mm, origine en haut à gauche), épaisseur des contours par couleur (epaisseursPt, en points), valeurs CMJN écrites pour les tracés vectoriels (cmjn : ne dit rien des images), tons directs (CutContour…), calques, images avec leur résolution effective et leur espace de couleur (images[].couleurs : CMJN, RVB, niveaux de gris… c'est LUI qui dit si une image est en RVB), texte de chaque page, trous et petites découpes simples avec leurs centres (decoupesSimples : perçages, passages de potence) et sommets des contours de découpe en lignes droites (contoursPolygonaux : gabarit de caisson, pieds, languettes) — pour comparer deux pièces qui s'emboîtent, QR codes décodés de chaque page (detail[].qrCodes : contenu exact, anomalie, côté en mm). Ne fait aucune image : utiliser voir_page pour regarder.",
     input_schema: {
       type: "object",
       properties: { chemin: { type: "string", description: "Chemin relatif tel que donné par l'inventaire" } },
@@ -109,7 +116,7 @@ const OUTILS = [
   },
   {
     name: "voir_page",
-    description: "Rend une page d'un PDF (ou .ai compatible PDF) en image pour la regarder. Option zone : agrandir une partie de la page (en % de la largeur/hauteur, origine en haut à gauche) pour lire un petit texte, un QR code, un détail.",
+    description: "Rend une page d'un PDF (ou .ai compatible PDF) en image pour la regarder. Option zone : agrandir une partie de la page (en % de la largeur/hauteur, origine en haut à gauche) pour lire un petit texte, un détail ; les QR codes de la zone sont alors décodés par le logiciel et leur contenu écrit sous l'image.",
     input_schema: {
       type: "object",
       properties: {

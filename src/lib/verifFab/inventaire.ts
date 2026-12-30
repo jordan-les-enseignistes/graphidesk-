@@ -42,6 +42,9 @@ const dans = (c: string, re: RegExp) => dossiers(c).some((d) => re.test(d));
 const ext = (c: string) => (nomDe(c).split(".").pop() ?? "").toLowerCase();
 const date = (s: number) => (s ? new Date(s * 1000).toLocaleDateString("fr-FR") : "?");
 
+/** « QR-Code-40mm.pdf », « QR CODE.png », « logo_qr.pdf »… */
+const RE_QR = /(^|[^a-z])qr([^a-z]|$)|qr[-_ ]?code/i;
+
 const RE_ARCHIVE = /ARCHIVE|ANCIEN|OLD|PROVISOIRE/;
 
 export function estDevis(c: string): boolean {
@@ -100,6 +103,10 @@ export function classerInventaire(entrees: EntreeDossier[]): Inventaire {
         // un mail rangé dans le dossier est là pour une raison : réponse de la mairie, accord du client…
         coche = true;
         pourquoi = dans(f.chemin, /MAIRIE/) ? "Mail de la mairie : réponse, réserves ou accord à lire en entier." : "Mail : consignes, accord ou demande du client.";
+      } else if (RE_QR.test(n)) {
+        // seule référence de l'adresse voulue : sans lui, on ne vérifie que la cohérence du BAT et de la FAB
+        coche = true;
+        pourquoi = "QR code fourni : son contenu doit être le même sur la maquette, le BAT et la FAB.";
       } else if (dans(f.chemin, /MAIRIE/) && !image) {
         coche = true;
         pourquoi = /arr[eê]t|refus|autoris|abf|avis|accord/i.test(n)
